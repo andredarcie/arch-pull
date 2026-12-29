@@ -1,10 +1,12 @@
+import {loadThemeFile} from "../lib/themeFile"
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import type { Card } from "../data/pairs";
 import { CalendarDays, Play, Flame, History, CheckCircle2, Zap } from "lucide-react";
 import { buttonClass } from "../lib/buttonClass";
 import type { DailyTheme, ThemeCategory } from "../lib/theme";
-import { mapToCards } from "../lib/theme";
+import {daily} from "../studio/storage";
+import { mapToCards,type ThemeIndex } from "../lib/theme";
 
 interface CalendarScreenProps {
   activeDays: string[];
@@ -92,10 +94,9 @@ export function CalendarScreen({ activeDays, onStart, onArchive, onReviewWeaknes
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const today = localDateISO();
-    fetch(`${import.meta.env.BASE_URL}themes/${today}.json`, { cache: "no-store" })
-      .then((r) => r.ok ? r.json() : null)
-      .then((data) => setTheme((data as DailyTheme | null)))
+    void loadThemeFile<ThemeIndex[]>("index")
+      .then(items=>loadThemeFile<DailyTheme>(daily(items)?.date))
+      .then(setTheme)
       .catch(() => setTheme(null))
       .finally(() => setLoading(false));
   }, []);

@@ -1,4 +1,8 @@
 export const config = {
+  interviewSeconds: 15 * 60,
+  historyLimit: 250,
+  editorLimit: 16,
+  capacity: ["8640000", "3", "2", "30", "2"],
   /** Number of questions shown per module */
   questionsPerModule: 9,
 

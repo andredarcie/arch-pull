@@ -1,3 +1,4 @@
+import {loadThemeFile} from "../lib/themeFile"
 import { useEffect, useMemo, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { ArrowLeft, Play, BookOpen } from "lucide-react";
@@ -52,8 +53,7 @@ export function ArchiveScreen({ onStart, onBack }: ArchiveScreenProps) {
   const today = localDateISO();
 
   useEffect(() => {
-    fetch(`${import.meta.env.BASE_URL}themes/index.json`, { cache: "no-store" })
-      .then((r) => r.ok ? r.json() as Promise<ThemeIndex[]> : [])
+    void loadThemeFile<ThemeIndex[]>("index")
       .then((data) => {
         const past = data.filter((t) => t.date < today).reverse();
         setThemes(past);
@@ -76,9 +76,7 @@ export function ArchiveScreen({ onStart, onBack }: ArchiveScreenProps) {
   async function handleStart(date: string, title: string) {
     setStarting(date);
     try {
-      const res = await fetch(`${import.meta.env.BASE_URL}themes/${date}.json`, { cache: "no-store" });
-      if (!res.ok) return;
-      const theme = await res.json() as DailyTheme;
+      const theme = await loadThemeFile<DailyTheme>(date);
       onStart(mapToCards(theme), title, theme.category);
     } finally {
       setStarting(null);

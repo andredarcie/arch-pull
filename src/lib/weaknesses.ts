@@ -84,3 +84,13 @@ export function buildWeaknessSession(limit = 12): Card[] {
 
   return [intro, ...pairs];
 }
+
+export function resolveReview(attempted: Pair[], wrong: Pair[]): void {
+  const store = loadStore();
+  const misses = new Set(wrong.map(pair => pairKey(pair.a, pair.b)));
+  for (const pair of attempted) {
+    const key = pairKey(pair.a, pair.b);
+    if (!misses.has(key)) delete store[key];
+  }
+  saveStore(store);
+}

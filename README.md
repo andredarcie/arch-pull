@@ -6,6 +6,17 @@ ArchPull is a daily learning app for developers who already know how to code but
 
 The goal is not to recreate long-form courses, heavy reading, or passive video consumption. The product is designed to turn deep technical knowledge into a lightweight, fast, repeatable experience that feels closer to a daily habit than a traditional learning platform.
 
+## Studio edition
+
+The public entry point is a Portuguese product site. Open **Abrir app** to access interview practice, diagram editing, capacity estimates, the study library and personal results. Hash routes also work under the GitHub Pages project path. The original flashcard game remains available under #diario. When the catalog has no lesson for today, it rotates through past lessons.
+
+Study history (up to 250 sessions), notes, favorites and diagrams stay in the current browser. There is no account requirement. Paid plans are preview offers with a mailto contact only. The current application does not purchase subscriptions, charge visitors or send their notes to an AI provider.
+
+- Run **npm ci** and **npm run dev** for development.
+- Run **npm run check** and **npm run build** for the production site.
+- Run **npm run portable** for a self-contained portable/ArchPull.html with inline fonts and lesson data. Open it in a browser. Its storage is separate from the website.
+- For integration tests, build both versions, install Chromium with **npx playwright install chromium** and run **npm run test:e2e**. Set ARCHPULL_CHROMIUM to use a local executable.
+
 ## Table of Contents
 
 - [Product Vision](#product-vision)

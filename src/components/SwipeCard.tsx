@@ -65,8 +65,8 @@ export function SwipeCard({ cards, onFinish }: SwipeCardProps) {
       setTimeout(() => setBarPulse(false), 320);
 
       const nextIndex = currentIndex + 1;
-      const prevVisual = Math.pow(currentIndex / cards.length, 0.65);
-      const nextVisual = Math.pow(nextIndex / cards.length, 0.65);
+      const prevVisual = currentIndex / cards.length;
+      const nextVisual = nextIndex / cards.length;
       if (prevVisual < 0.5 && nextVisual >= 0.5) {
         setMilestone((m) => ({ text: "Chegou na metade!", key: (m?.key ?? 0) + 1 }));
       } else if (prevVisual < 0.8 && nextVisual >= 0.8) {
@@ -533,7 +533,7 @@ export function SwipeCard({ cards, onFinish }: SwipeCardProps) {
       <div className={`game-progress-bar${barPulse ? " bar-pulsing" : ""}`}>
         <motion.div
           className="game-progress-fill"
-          animate={{ width: `${Math.pow(currentIndex / cards.length, 0.65) * 100}%` }}
+          animate={{ width: `${(currentIndex / cards.length) * 100}%` }}
           transition={{ duration: 0.35, ease: "easeOut" }}
         />
         <AnimatePresence>
