@@ -1,0 +1,209 @@
+import {
+  paths,
+  position,
+  pads,
+  range,
+  type ArenaState,
+  type RequestType,
+} from "./engine";
+type Pen = CanvasRenderingContext2D;
+function circle(c: Pen, x: number, y: number, r: number, color: string) {
+  c.fillStyle = color;
+  c.beginPath();
+  c.arc(x, y, r, 0, Math.PI * 2);
+  c.fill();
+}
+function rect(
+  c: Pen,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+  color: string,
+) {
+  c.beginPath();
+  c.roundRect(x, y, w, h, r);
+  c.fillStyle = color;
+  c.fill();
+}
+function tree(c: Pen, x: number, y: number, size: number) {
+  c.save();
+  c.translate(x, y);
+  c.scale(size, size);
+  circle(c, 7, 2, 20, "#58b759");
+  rect(c, -6, -23, 12, 27, 3, "#a76431");
+  for (const [y, r] of [
+    [-22, 22],
+    [-38, 17],
+    [-50, 12],
+  ]) {
+    circle(c, 0, y, r, "#19804f");
+    circle(c, -2, y - 4, r - 2, "#24a659");
+    circle(c, -5, y - 8, r * 0.65, "#52cb58");
+  }
+  circle(c, -9, -60, 4, "#a1ea61");
+  c.restore();
+}
+export function landscape(c: Pen) {
+  c.fillStyle = "#8bda60";
+  c.fillRect(0, 0, 800, 540);
+  for (let i = 0; i < 175; i++) {
+    const x = (i * 157) % 813,
+      y = (i * i * 73) % 547;
+    circle(c, x, y, 8 + (i % 33), i % 2 ? "#91de651f" : "#71c94c35");
+    rect(c, x, y, 4, 9, 2, "#6fc353");
+    rect(c, x + 6, y + 2, 4, 6, 2, "#6fc353");
+    if (i % 8 === 2) {
+      circle(c, x + 3, y, 5, "#fffbc6");
+      circle(c, x + 3, y, 2, "#ffbd39");
+    }
+  }
+  c.lineJoin = "round";
+  c.lineCap = "round";
+  for (const [w, color] of [
+    [82, "#67bf55"],
+    [72, "#c9904c"],
+    [63, "#ffdc8e"],
+    [49, "#f6c778"],
+  ] as const) {
+    c.beginPath();
+    paths.forEach(([x, y]) => c.lineTo(x, y));
+    c.strokeStyle = color;
+    c.lineWidth = w;
+    c.stroke();
+  }
+  for (let i = 0; i < 112; i++) {
+    const p = position(i * 16);
+    circle(
+      c,
+      p.x + ((i * 13) % 33) - 16,
+      p.y + ((i * 23) % 35) - 17,
+      2 + (i % 3),
+      "#e4ae60",
+    );
+  }
+  c.setLineDash([7, 21]);
+  c.strokeStyle = "#ffe6aa";
+  c.lineWidth = 5;
+  c.beginPath();
+  paths.forEach(([x, y]) => c.lineTo(x, y));
+  c.stroke();
+  c.setLineDash([]);
+  for (const [x, y] of [
+    [2, 84],
+    [56, 62],
+    [119, 39],
+    [171, 36],
+    [387, 41],
+    [792, 90],
+    [23, 369],
+    [14, 433],
+    [61, 527],
+    [172, 520],
+    [405, 529],
+    [525, 512],
+    [584, 524],
+    [799, 513],
+    [754, 46],
+    [341, 43],
+    [674, 45],
+    [764, 260],
+    [7, 240],
+    [33, 308],
+    [221, 53],
+    [790, 297],
+    [634, 514],
+    [277, 19],
+  ]) {
+    tree(c, x, y, 0.78 + (x % 4) * 0.12);
+  }
+  for (const [x, y] of [
+    [50, 136],
+    [182, 272],
+    [384, 399],
+    [548, 135],
+    [622, 279],
+    [713, 359],
+  ]) {
+    c.save();
+    c.translate(x, y);
+    c.rotate(x === 182 || x === 622 ? Math.PI / 2 : 0);
+    c.strokeStyle = "#d49444";
+    c.lineWidth = 6;
+    c.beginPath();
+    c.moveTo(-5, -10);
+    c.lineTo(5, 0);
+    c.lineTo(-5, 10);
+    c.stroke();
+    c.restore();
+  }
+  for (const [x, y] of [
+    [0, 135],
+    [788, 359],
+  ]) {
+    circle(c, x, y, 50, "#436285");
+    circle(c, x, y - 4, 45, "#273d66");
+    circle(c, x, y - 4, 35, x ? "#79f2ff" : "#ff9c98");
+    circle(c, x, y - 4, 26, x ? "#1482e7" : "#c83865");
+  }
+}
+const colors = { GET: "#1387f6", POST: "#e33468", JOB: "#8a4dea" };
+function packet(c: Pen, x: number, y: number, type: RequestType) {
+  rect(c, x - 23, y - 19, 46, 43, 12, "#172d60");
+  rect(c, x - 21, y - 19, 42, 39, 10, colors[type]);
+  rect(c, x - 16, y - 14, 32, 14, 6, "#17274b");
+  for (const dx of [-7, 7]) circle(c, x + dx, y - 7, 3.2, "white");
+  c.font = "900 14px Nunito Variable, sans-serif";
+  c.textAlign = "center";
+  c.fillStyle = "white";
+  c.fillText(type, x, y + 15);
+}
+export function paint(
+  c: Pen,
+  base: HTMLCanvasElement,
+  s: ArenaState,
+  selected: number,
+) {
+  c.drawImage(base, 0, 0, 800, 540);
+  if (selected >= 0) {
+    const [x, y] = pads[selected],
+      block = s.blocks[selected];
+    const r = block ? range(block) : 156;
+    circle(c, x, y, r, "#ffffff3b");
+    c.strokeStyle = "#ffffffda";
+    c.lineWidth = 3;
+    c.stroke();
+  }
+  for (const r of s.traffic) {
+    const { x, y } = position(r.distance);
+    packet(c, x, y + Math.sin(s.clock * 10 + r.id) * 3, r.type);
+  }
+  for (const e of s.effects) {
+    const a = e.age / 0.33;
+    const x = e.sx + (e.tx - e.sx) * a,
+      y = e.sy + (e.ty - e.sy) * a;
+    c.globalAlpha = Math.max(0, 1 - a);
+    if (!e.lost) {
+      c.strokeStyle = colors[e.type];
+      c.lineWidth = 10;
+      c.beginPath();
+      c.moveTo(x, y);
+      c.lineTo(e.tx, e.ty);
+      c.stroke();
+      c.strokeStyle = "white";
+      c.lineWidth = 4;
+      c.stroke();
+      circle(c, x, y, 11, "#ffffff");
+    }
+    for (let j = 0; j < 7; j++)
+      circle(
+        c,
+        x + Math.cos((j * 6.28) / 7) * 34 * a,
+        y + Math.sin((j * 6.28) / 7) * 34 * a,
+        5,
+        e.lost ? "#ff3c5f" : "#fff892",
+      );
+    c.globalAlpha = 1;
+  }
+}

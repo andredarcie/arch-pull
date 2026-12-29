@@ -1,0 +1,8 @@
+Original prompt: Simplificar o ArchPull para duas experiências. Desafio diário com três perguntas curtas ilustradas e Arena de arquitetura em que torres de APIs e microsserviços absorvem requisições.
+
+- Preservar os registros locais e o limite do dia na migração.
+- Verificar o fluxo de três perguntas, a arena, a versão offline e a publicação.
+
+- A entrada pública agora tem apenas o desafio de três figuras por questão e a arena de oito ondas.
+- Validados o limite diário, a migração, a virada de dia, as filas, a vitória e a derrota nos testes automatizados. A campanha mista venceu. A defesa de uma só API colapsou.
+- O progresso continua local a cada navegador. Não há sincronização de dispositivos.

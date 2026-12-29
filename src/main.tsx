@@ -1,11 +1,9 @@
-import { StrictMode } from 'react'
-import { createRoot } from 'react-dom/client'
-import './index.css'
-import { Studio } from './studio/Studio'
-import './studio/studio.css'
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+import { Play } from "./play/Play";
 
-createRoot(document.getElementById('root')!).render(
+createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <Studio />
+    <Play />
   </StrictMode>,
-)
+);
