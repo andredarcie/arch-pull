@@ -509,6 +509,7 @@ canvas {
   border-radius: 22%;
 }
 .built .machine {
+  left: 0;
   width: 100%;
   height: 112%;
   position: absolute;
