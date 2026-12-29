@@ -151,6 +151,53 @@ export function landscape(c: Pen) {
   }
 }
 const colors = { GET: "#1387f6", POST: "#e33468", JOB: "#8a4dea" };
+const sheet = new Path2D(
+  "M-14 -23 H5 L19 -9 V17 Q19 22 14 22 H-14 Q-19 22 -19 17 V-18 Q-19 -23 -14 -23 Z",
+);
+const fold = new Path2D("M5 -23 V-9 H19 Z");
+const parcel = new Path2D(
+  "M-22 -12 L-15 -21 H15 L22 -12 V16 Q22 21 17 21 H-17 Q-22 21 -22 16 Z",
+);
+const ink = "#172d60";
+
+export function drawRead(c: Pen, x: number, y: number, resource: Resource) {
+  c.save();
+  c.translate(x, y);
+  c.lineJoin = "round";
+  c.lineWidth = 4;
+  c.strokeStyle = ink;
+  c.textAlign = "center";
+  c.textBaseline = "middle";
+  if (resource === "file") {
+    c.fillStyle = "#edfff9";
+    c.fill(sheet);
+    c.stroke(sheet);
+    c.fillStyle = "#38e7bc";
+    c.fill(fold);
+    c.stroke(fold);
+    rect(c, -14, -5, 28, 13, 6, "#006854");
+    for (const dx of [-6, 6]) circle(c, dx, 1, 3, "white");
+    rect(c, -12, 12, 20, 5, 2, "#009579");
+  } else if (resource === "balance") {
+    circle(c, 0, 0, 25, ink);
+    circle(c, 0, -1, 21, "#80e6ff");
+    circle(c, 0, -1, 17, "#0861cf");
+    c.fillStyle = "white";
+    c.font = "900 32px Arial, sans-serif";
+    c.fillText("$", 0, 0);
+  } else {
+    c.fillStyle = "#ff9c27";
+    c.fill(parcel);
+    c.stroke(parcel);
+    rect(c, -20, -13, 40, 4, 1, ink);
+    rect(c, -5, -19, 10, 10, 1, "#fff1a8");
+    rect(c, -14, -7, 28, 25, 5, "#fff6d9");
+    c.fillStyle = ink;
+    c.font = "900 26px Arial, sans-serif";
+    c.fillText(resource, 0, 7);
+  }
+  c.restore();
+}
 function packet(
   c: Pen,
   x: number,
@@ -158,30 +205,18 @@ function packet(
   type: RequestType,
   resource?: Resource,
 ) {
-  const tint =
-    type !== "GET"
-      ? colors[type]
-      : resource === "file"
-        ? "#008575"
-        : resource === "balance"
-          ? colors.GET
-          : "#bc6000";
-  const label =
-    type !== "GET"
-      ? type
-      : resource === "file"
-        ? "ARQ"
-        : resource === "balance"
-          ? "SALDO"
-          : "GET " + (resource ?? "A");
+  if (type === "GET") {
+    drawRead(c, x, y, resource ?? "A");
+    return;
+  }
   rect(c, x - 23, y - 19, 46, 43, 12, "#172d60");
-  rect(c, x - 21, y - 19, 42, 39, 10, tint);
+  rect(c, x - 21, y - 19, 42, 39, 10, colors[type]);
   rect(c, x - 16, y - 14, 32, 14, 6, "#17274b");
   for (const dx of [-7, 7]) circle(c, x + dx, y - 7, 3.2, "white");
   c.font = "900 14px Nunito Variable, sans-serif";
   c.textAlign = "center";
   c.fillStyle = "white";
-  c.fillText(label, x, y + 15, 39);
+  c.fillText(type, x, y + 15, 39);
 }
 export function paint(
   c: Pen,

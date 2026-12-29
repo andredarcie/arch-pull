@@ -15,3 +15,4 @@ Original prompt: Simplificar o ArchPull para duas experiências. Desafio diário
 
 - A arena distingue arquivos, produtos A/B e saldo. Cada produto tem validade e invalidação próprias. Leituras aguardam conexão separadamente dos JOBs.
 - Os 30 testes passaram em desktop e celular, incluindo expiração, espera por conexão, erro 503 e campanha completa.
+- GETs agora usam folha, caixas A/B e moeda no trajeto e na legenda. Conferidos em 320, 390 e 1280 px. Os 30 testes passaram, incluindo a versão offline.

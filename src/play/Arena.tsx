@@ -37,8 +37,9 @@ import {
   waiting,
   waves,
   type ArenaState,
+  type Resource,
 } from "./engine";
-import { landscape, paint } from "./paint";
+import { landscape, paint, drawRead } from "./paint";
 import { read, save } from "../studio/storage";
 
 declare global {
@@ -56,6 +57,16 @@ function initial(): Session {
   restoreReads(game);
   if (game.mode === "running") game.mode = "paused";
   return { game, selected: -1, speed: 1 };
+}
+function ReadIcon({ resource }: { resource: Resource }) {
+  const icon = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const ctx = icon.current?.getContext("2d");
+    if (!ctx) return;
+    ctx.clearRect(0, 0, 56, 56);
+    drawRead(ctx, 28, 28, resource);
+  }, [resource]);
+  return <canvas width="56" height="56" ref={icon} aria-hidden="true" />;
 }
 export function Arena() {
   const [session, render] = useState(initial);
@@ -403,9 +414,19 @@ export function Arena() {
       {!over && (
         <>
           <div className="legend">
-            <span>GET arquivo</span>
-            <span>GET A/B</span>
-            <span>GET saldo</span>
+            <span>
+              <ReadIcon resource="file" />
+              GET arquivo
+            </span>
+            <span>
+              <ReadIcon resource="A" />
+              <ReadIcon resource="B" />
+              GET A/B
+            </span>
+            <span>
+              <ReadIcon resource="balance" />
+              GET saldo
+            </span>
             <span>POST · Gravar</span>
             <span>JOB · Tarefa</span>
           </div>

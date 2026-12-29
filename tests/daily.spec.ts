@@ -49,5 +49,6 @@ test("old completed round is still counted in portable mode", async ({
   await expect(page.locator(".finish")).toContainText("2 de 3");
   await page.getByText("Voltar ao início").click();
   await page.getByText("Jogar").click();
-  await expect(page.locator("canvas")).toBeVisible();
+  await expect(page.getByLabel(/Rota das requisições/)).toBeVisible();
+  await expect(page.locator(".legend canvas")).toHaveCount(4);
 });
