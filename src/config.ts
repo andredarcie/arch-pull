@@ -1,4 +1,10 @@
 export const config = {
+  database: {
+    readSeconds: 0.42,
+    writeSeconds: 0.68,
+    prices: [35, 65],
+    alertSeconds: 1.2,
+  },
   failureLimit: 10,
   roundSize: 3,
   intervals: [1, 3, 7, 14, 30],

@@ -12,6 +12,7 @@ Defenda o sistema por oito ondas. Primeiro toque em um terreno, construa uma API
 
 |Torre|Comportamento na simulação|
 |---|---|
+|Banco de dados|Já instalado. Toque no BD para conferir leituras, gravações e acessos ao cache. Aumente de uma para três conexões por 35 e 65 moedas.|
 |API|Processa GET, POST e JOB. Tarefas longas ocupam a API por mais tempo.|
 |Cache|Acelera GET após a primeira leitura. Um POST invalida a cópia.|
 |Pedidos|Microsserviço dedicado a POST.|
@@ -19,6 +20,8 @@ Defenda o sistema por oito ondas. Primeiro toque em um terreno, construa uma API
 |Worker|Drena primeiro as filas e depois aceita tarefas no alcance.|
 
 GET devolve 200 na leitura. POST cria um pedido com 201. JOB representa a submissão de uma tarefa assíncrona aceita com 202. Música e efeitos podem ser silenciados separadamente.
+
+Uma consulta GET ocupa uma conexão por 0,42 s e uma gravação POST por 0,68 s. Quando todas estão ocupadas, novas requisições seguem pela rota até outro serviço ou a saída. Uma resposta em cache dispensa o banco. O código 201 e a invalidação do cache só aparecem após a gravação.
 
 A arena modela um único recurso em cache e filas compartilhadas. O tempo de recarga representa capacidade ocupada. Ao sair, a partida fica salva para retomar em pausa.
 

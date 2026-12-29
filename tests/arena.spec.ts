@@ -19,6 +19,8 @@ async function place(page: Page, pad: number, name: string) {
 test("build, play, pause, sell, restore and reset", async ({ page }) => {
   await page.goto("./#arena");
   await expect(page.getByText("Iniciar onda")).toBeDisabled();
+  await page.getByLabel("Banco de dados nível 1").click();
+  await expect(page.locator(".db-info button")).toBeDisabled();
   await place(page, 3, "API");
   await place(page, 5, "Cache");
   await page.getByText("Iniciar onda").click();
@@ -39,7 +41,7 @@ test("build, play, pause, sell, restore and reset", async ({ page }) => {
   await expect(page.getByLabel("Terreno 5")).toBeVisible();
   await page.getByLabel("Recomeçar").click();
   await page.locator("dialog .push").click();
-  await expect(page.locator(".pad.built")).toHaveCount(0);
+  await expect(page.locator(".pad.built:not(.db-tower)")).toHaveCount(0);
 });
 test("eight waves can be won with specialized services", async ({ page }) => {
   await page.goto("./#arena");
@@ -56,6 +58,9 @@ test("eight waves can be won with specialized services", async ({ page }) => {
       await page.getByText(/Evoluir ·/).click();
     }
     if (w === 6) {
+      await page.getByLabel("Banco de dados nível 1").click();
+      await page.locator(".db-info button").click();
+      await expect(page.getByLabel("Banco de dados nível 2")).toBeVisible();
       await page.getByLabel("Pedidos 2 nível 1").click();
       await page.getByText(/Evoluir ·/).click();
     }
@@ -101,4 +106,57 @@ test("single API overload ends the game", () => {
   expect(s.mode).toBe("lost");
   expect(s.errors).toBe(10);
   expect(s.effects.at(-1)?.status).toBe(503);
+});
+
+test("one DB connection blocks concurrent writes, then invalidates cache on commit", () => {
+  const s = fresh();
+  s.coins = 1000;
+  build(s, 0, "API");
+  build(s, 1, "Pedidos");
+  start(s);
+  s.warm = true;
+  s.timer = 20;
+  s.traffic = [
+    { id: 0, type: "POST", distance: 224 },
+    { id: 1, type: "POST", distance: 220 },
+  ];
+  step(s, 0.01);
+  expect(s.db.queries).toHaveLength(1);
+  expect(s.db.blocked).toBeGreaterThan(0);
+  expect(s.traffic).toHaveLength(1);
+  expect(s.warm).toBe(true);
+  expect(s.served).toBe(0);
+  sell(s, 1);
+  expect(s.blocks[1]).toBeTruthy();
+  for (let i = 0; i < 43; i++) step(s, 1 / 60);
+  expect(s.db.writes).toBe(1);
+  expect(s.warm).toBe(false);
+  expect(s.served).toBe(1);
+  expect(s.effects.some((e) => e.status === 201)).toBe(true);
+});
+test("cache hits skip the database", () => {
+  const s = fresh();
+  build(s, 0, "API");
+  build(s, 1, "Cache");
+  start(s);
+  s.warm = true;
+  s.timer = 20;
+  s.traffic = [{ id: 0, type: "GET", distance: 210 }];
+  step(s, 0.01);
+  expect(s.db.hits).toBe(1);
+  expect(s.db.queries).toHaveLength(0);
+  expect(s.served).toBe(1);
+});
+test("in-flight read survives pause and reload", async ({ page }) => {
+  await page.goto("./#arena");
+  await place(page, 1, "API");
+  await page.getByText("Iniciar onda").click();
+  await advance(page, 50);
+  await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
+  await page.reload();
+  await expect(page.locator(".db-tower small")).toHaveText("BD 1/1");
+  await page.getByText("Retomar").click();
+  await advance(page, 550);
+  await page.getByLabel("Banco de dados nível 1").click();
+  await expect(page.locator(".db-info")).toContainText("1Leituras");
 });

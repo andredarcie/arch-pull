@@ -104,7 +104,7 @@ export const waves = [
     amount: 40,
     interval: 0.33,
     speed: 148,
-    tip: "Evolua Pedidos para processar mais POST.",
+    tip: "Amplie o banco para gravar em paralelo.",
   },
   {
     name: "Lote de tarefas",
@@ -142,7 +142,25 @@ export type Effect = {
   status?: 200 | 201 | 202 | 503;
   lost: boolean;
 };
+export const dbPosition = [292, 66] as const;
+type Query = {
+  source: number;
+  type: "GET" | "POST";
+  remaining: number;
+  duration: number;
+};
+export function createDatabase() {
+  return {
+    level: 1,
+    queries: [] as Query[],
+    reads: 0,
+    writes: 0,
+    hits: 0,
+    blocked: 0,
+  };
+}
 export type ArenaState = {
+  db: ReturnType<typeof createDatabase>;
   mode: "ready" | "running" | "paused" | "lost" | "won";
   wave: number;
   coins: number;
@@ -159,6 +177,7 @@ export type ArenaState = {
 };
 export function fresh(): ArenaState {
   return {
+    db: createDatabase(),
     mode: "ready",
     wave: 0,
     coins: 145,
@@ -192,10 +211,25 @@ export function upgrade(s: ArenaState, i: number) {
   t.spent += price(t);
   t.level++;
 }
+export const dbPrice = (s: ArenaState) =>
+  config.database.prices[s.db.level - 1] ?? null;
+export function scaleDatabase(s: ArenaState) {
+  const cost = dbPrice(s);
+  if (
+    cost === null ||
+    s.coins < cost ||
+    !s.blocks.some((t) => t?.kind === "API")
+  )
+    return;
+  s.coins -= cost;
+  s.db.level++;
+  s.db.blocked = 0;
+}
 export function sell(s: ArenaState, i: number) {
   const t = s.blocks[i];
   if (
     !t ||
+    s.db.queries.some((q) => q.source === i) ||
     (t.kind === "API" &&
       s.blocks.filter((b) => b?.kind === "API").length === 1) ||
     t.queued ||
@@ -260,6 +294,31 @@ function serve(s: ArenaState, t: Tower, type: RequestType) {
   t.handled++;
   if (type !== "JOB") s.warm = type === "GET";
 }
+function processQueries(s: ArenaState, dt: number) {
+  const db = s.db;
+  db.blocked = Math.max(0, db.blocked - dt);
+  db.queries = db.queries.filter((q) => {
+    q.remaining -= dt;
+    if (q.remaining > 0) return true;
+    const tower = s.blocks[q.source];
+    if (!tower) throw new Error("Consulta sem serviço");
+    if (q.type === "GET") db.reads++;
+    else db.writes++;
+    serve(s, tower, q.type);
+    const [tx, ty] = pads[q.source];
+    s.effects.push({
+      sx: dbPosition[0],
+      sy: dbPosition[1],
+      tx,
+      ty,
+      type: q.type,
+      age: 0,
+      lost: false,
+      status: q.type === "GET" ? 200 : 201,
+    });
+    return false;
+  });
+}
 export function step(s: ArenaState, dt: number) {
   if (s.mode !== "running") return;
   s.clock += dt;
@@ -275,6 +334,7 @@ export function step(s: ArenaState, dt: number) {
     s.timer += wave.interval;
   }
   s.effects = s.effects.filter((e) => (e.age += dt) < (e.lost ? 1 : 0.64));
+  processQueries(s, dt);
   for (const r of s.traffic) r.distance += dt * wave.speed;
   for (const kind of ["Worker", "Cache", "Pedidos", "Fila", "API"] as const) {
     s.blocks.forEach((t, i) => {
@@ -305,11 +365,36 @@ export function step(s: ArenaState, dt: number) {
       const index = s.traffic.findIndex((r) => {
         if (!eligible(s, t, r)) return false;
         const p = position(r.distance);
-        return Math.hypot(p.x - tx, p.y - ty) <= range(t);
+        if (Math.hypot(p.x - tx, p.y - ty) > range(t)) return false;
+        if (
+          r.type !== "JOB" &&
+          kind !== "Cache" &&
+          s.db.queries.length >= s.db.level
+        ) {
+          s.db.blocked = config.database.alertSeconds;
+          return false;
+        }
+        return true;
       });
       if (index < 0) return;
       const [r] = s.traffic.splice(index, 1);
       const { x: sx, y: sy } = position(r.distance);
+      if (r.type !== "JOB" && kind !== "Cache") {
+        const duration =
+          r.type === "GET"
+            ? config.database.readSeconds
+            : config.database.writeSeconds;
+        s.db.queries.push({
+          source: i,
+          type: r.type,
+          duration,
+          remaining: duration,
+        });
+        t.cool = Math.max(duration, delay);
+        s.effects.push({ sx, sy, tx, ty, age: 0, type: r.type, lost: false });
+        return;
+      }
+      if (kind === "Cache") s.db.hits++;
       s.effects.push({
         sx,
         sy,
@@ -318,7 +403,7 @@ export function step(s: ArenaState, dt: number) {
         age: 0,
         type: r.type,
         lost: false,
-        status: r.type === "GET" ? 200 : r.type === "POST" ? 201 : 202,
+        status: r.type === "GET" ? 200 : 202,
       });
       t.cool = delay * (kind === "API" && r.type === "JOB" ? 1.9 : 1);
       if (kind === "Fila") {
@@ -347,7 +432,13 @@ export function step(s: ArenaState, dt: number) {
       return;
     }
   }
-  if (s.spawned === wave.amount && !s.traffic.length && !waiting(s)) {
+  if (
+    s.spawned === wave.amount &&
+    !s.traffic.length &&
+    !waiting(s) &&
+    !s.db.queries.length
+  ) {
+    s.db.blocked = 0;
     if (s.wave === waves.length - 1) s.mode = "won";
     else {
       s.wave++;

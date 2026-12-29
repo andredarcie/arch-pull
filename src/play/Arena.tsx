@@ -18,6 +18,10 @@ import { Machine } from "./Art";
 import {
   build,
   fresh,
+  createDatabase,
+  dbPosition,
+  dbPrice,
+  scaleDatabase,
   failureLimit,
   kinds,
   pads,
@@ -46,6 +50,7 @@ function initial(): Session {
   const game = read<ArenaState & { hp?: number }>("defense-v1", fresh());
   game.errors ??= failureLimit - (game.hp ?? failureLimit);
   delete game.hp;
+  game.db ??= createDatabase();
   if (game.mode === "running") game.mode = "paused";
   return { game, selected: -1, speed: 1 };
 }
@@ -70,6 +75,9 @@ export function Arena() {
   const modal = useRef<HTMLDialogElement>(null);
   const { game: s, selected: i, speed } = session;
   const block = s.blocks[i];
+  const dbSelected = i === pads.length,
+    cost = dbPrice(s);
+  const busy = s.db.queries.some((q) => q.source === i);
   const active = s.mode === "running",
     paused = s.mode === "paused",
     over = s.mode === "lost" || s.mode === "won";
@@ -167,6 +175,7 @@ export function Arena() {
       JSON.stringify({
         coordinates: "800x540 top left +x right +y down",
         pads,
+        dbPosition,
         ...live.current,
       });
     window.advanceTime = (ms) => {
@@ -267,6 +276,32 @@ export function Arena() {
           height="1080"
           aria-label="Rota das requisições, da esquerda para a direita"
         />
+        <button
+          className={
+            "pad built db-tower " +
+            (dbSelected ? "selected " : "") +
+            (s.db.blocked ? "saturated" : "")
+          }
+          style={{
+            left: dbPosition[0] / 8 + "%",
+            top: dbPosition[1] / 5.4 + "%",
+          }}
+          disabled={over}
+          aria-label={"Banco de dados nível " + s.db.level}
+          onClick={() => {
+            cue("tap");
+            act((d) => {
+              d.selected = dbSelected ? -1 : pads.length;
+            });
+          }}
+        >
+          <span className="turret" key={s.db.level}>
+            <Machine name="Banco" />
+          </span>
+          <small>
+            BD {s.db.queries.length}/{s.db.level}
+          </small>
+        </button>
         {pads.map(([x, y], j) => {
           const t = s.blocks[j];
           return (
@@ -370,11 +405,15 @@ export function Arena() {
                 {active && " · " + s.spawned + "/" + wave.amount}
               </strong>
               <p>
-                {!hasAPI && !active && !paused
-                  ? "Toque em + e construa uma API."
-                  : jobs
-                    ? "Na fila: " + jobs
-                    : wave.tip}
+                {s.db.blocked > 0
+                  ? cost === null
+                    ? "Banco saturado. Use cache para aliviar as leituras."
+                    : "Banco saturado. Toque no BD para ampliar."
+                  : !hasAPI && !active && !paused
+                    ? "Toque em + e construa uma API."
+                    : jobs
+                      ? "Na fila: " + jobs
+                      : wave.tip}
               </p>
             </div>
             <button
@@ -398,15 +437,57 @@ export function Arena() {
             <section className="shop">
               <div className="shopTitle">
                 <b>
-                  {block
-                    ? block.kind + " · Nível " + block.level
-                    : "Escolha uma torre"}
+                  {dbSelected
+                    ? "Banco de dados · Nível " + s.db.level
+                    : block
+                      ? block.kind + " · Nível " + block.level
+                      : "Escolha uma torre"}
                 </b>
                 <button aria-label="Fechar" onClick={exit}>
                   <X />
                 </button>
               </div>
-              {block ? (
+              {dbSelected ? (
+                <div className="db-info">
+                  <p>
+                    {s.db.queries.length}/{s.db.level} conexões em uso
+                  </p>
+                  <div>
+                    <span>
+                      <b>{s.db.reads}</b>Leituras
+                    </span>
+                    <span>
+                      <b>{s.db.writes}</b>Gravações
+                    </span>
+                    <span>
+                      <b>{s.db.hits}</b>No cache
+                    </span>
+                  </div>
+                  <p>
+                    GET consulta o banco se não passar pelo cache. POST grava e
+                    invalida o cache.
+                  </p>
+                  <button
+                    className="push violet"
+                    disabled={!hasAPI || cost === null || s.coins < cost}
+                    onClick={() => {
+                      cue("upgrade");
+                      command(scaleDatabase);
+                    }}
+                  >
+                    {!hasAPI ? (
+                      "Construa uma API primeiro"
+                    ) : cost === null ? (
+                      "Nível máximo"
+                    ) : (
+                      <>
+                        +1 conexão <Coins size={17} />
+                        {cost}
+                      </>
+                    )}
+                  </button>
+                </div>
+              ) : block ? (
                 <>
                   <p>
                     {towers[block.kind].help} · {block.handled} atendidas
@@ -429,6 +510,7 @@ export function Arena() {
                         (block.kind === "API" &&
                           s.blocks.filter((b) => b?.kind === "API").length ===
                             1) ||
+                        busy ||
                         !!block.queued ||
                         (block.kind === "Worker" &&
                           !!jobs &&
@@ -441,7 +523,7 @@ export function Arena() {
                       }}
                     >
                       <Trash2 />
-                      Vender · {refund(block)}
+                      {busy ? "Em consulta" : "Vender · " + refund(block)}
                     </button>
                   </div>
                 </>
@@ -490,7 +572,7 @@ export function Arena() {
                   ? "Cache " +
                     (s.warm ? "ativo" : "frio") +
                     " · GET aquece, POST invalida."
-                  : "Cada recusa gera HTTP 503. Com 10, o servidor cai."}
+                  : "Toque no BD para ver as conexões. 10 erros 503 encerram a partida."}
             </p>
           )}
         </>

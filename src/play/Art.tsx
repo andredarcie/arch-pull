@@ -43,6 +43,22 @@ const parts: Record<string, [string[], LucideIcon]> = {
   DNS: [mint, Network],
 };
 export function Machine({ name }: { name: string }) {
+  if (name === "Banco")
+    return (
+      <svg className="machine" viewBox="0 0 120 128" aria-hidden="true">
+        <ellipse cx="60" cy="110" rx="49" ry="12" fill="#14286942" />
+        {[70, 42, 14].map((y) => (
+          <g key={y} transform={`translate(0 ${y})`}>
+            <path d="M15 8v20a45 16 0 0 0 90 0V8Z" fill="#432183" />
+            <path d="M15 8v14a45 16 0 0 0 90 0V8Z" fill="#8651db" />
+            <path d="M23 10v20l13 5V14Z" fill="#ad79fc" />
+            <ellipse cx="60" cy="9" rx="45" ry="16" fill="#d5b4ff" />
+            <ellipse cx="60" cy="8" rx="35" ry="11" fill="#ab72fe" />
+            <circle cx="86" cy="26" r="4" fill="#86ffea" />
+          </g>
+        ))}
+      </svg>
+    );
   const [[light, color, dark], Icon] = parts[name] ?? parts.API;
   return (
     <svg viewBox="0 0 120 128" aria-hidden="true" className="machine">

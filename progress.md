@@ -9,3 +9,6 @@ Original prompt: Simplificar o ArchPull para duas experiências. Desafio diário
 
 - Adicionados efeitos nos dois modos e trilha instrumental da arena. A recusa por sobrecarga consome o orçamento de 10 erros HTTP 503. O save antigo é convertido ao abrir.
 - Verificadas a pausa da música, a preferência de efeitos, a recusa por sobrecarga e a versão offline. Os 18 testes passaram.
+
+- Adicionado um banco compartilhado com uma a três conexões, consultas visíveis, contadores e aviso de saturação. A gravação só confirma e invalida o cache no fim da operação.
+- Passaram 24 testes de navegador e simulação, incluindo vitória nas oito ondas, migração do estado, concorrência e retomada de leituras.

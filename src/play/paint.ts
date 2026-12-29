@@ -1,4 +1,5 @@
 import {
+  dbPosition,
   paths,
   position,
   pads,
@@ -166,7 +167,26 @@ export function paint(
   selected: number,
 ) {
   c.drawImage(base, 0, 0, 800, 540);
-  if (selected >= 0) {
+  for (const query of s.db.queries) {
+    const [x, y] = pads[query.source];
+    const [dx, dy] = dbPosition;
+    const f = 1 - query.remaining / query.duration;
+    c.save();
+    c.beginPath();
+    c.moveTo(x, y);
+    c.lineTo(dx, dy);
+    c.lineWidth = 7;
+    c.strokeStyle = "#35217575";
+    c.stroke();
+    c.lineWidth = 3;
+    c.strokeStyle = "#f5eaff";
+    c.setLineDash([6, 8]);
+    c.stroke();
+    circle(c, x + (dx - x) * f, y + (dy - y) * f, 10, colors[query.type]);
+    circle(c, x + (dx - x) * f, y + (dy - y) * f, 5, "white");
+    c.restore();
+  }
+  if (selected >= 0 && selected < pads.length) {
     const [x, y] = pads[selected],
       block = s.blocks[selected];
     const r = block ? range(block) : 156;
@@ -184,8 +204,11 @@ export function paint(
     if (e.status && !e.lost) {
       c.save();
       c.globalAlpha = Math.min(1, Math.max(0, (0.64 - e.age) * 4));
-      const cx = Math.max(39, Math.min(761, e.sx)),
-        cy = e.sy - 20 - e.age * 72;
+      const cx = Math.max(
+          39,
+          Math.min(761, e.sx === dbPosition[0] ? e.sx + 62 : e.sx),
+        ),
+        cy = Math.max(22, e.sy - 20 - e.age * 72);
       c.textAlign = "center";
       c.font = '1000 21px "Nunito Variable",sans-serif';
       c.lineWidth = 5;

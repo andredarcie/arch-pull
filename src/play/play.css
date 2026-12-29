@@ -1115,3 +1115,40 @@ dialog button {
     }
   }
 }
+.db-tower small {
+  background: #4c218f;
+}
+.db-tower.saturated small {
+  background: #c5234b;
+}
+.db-tower.saturated {
+  outline: 3px solid #ff607d;
+}
+.db-info > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 3px;
+  text-align: center;
+}
+.db-info span {
+  background: #f0e9ff;
+  color: #4a337b;
+  flex: 1;
+  border-radius: 9px;
+  padding: 6px 0;
+  font-size: 12px;
+}
+.db-info b {
+  display: block;
+  font-size: 18px;
+}
+.db-info button {
+  width: 100%;
+  font-size: 16px;
+  margin: 3px 0 8px;
+  min-height: 40px;
+}
+.db-tower small {
+  left: 50%;
+  transform: translateX(-50%);
+}
