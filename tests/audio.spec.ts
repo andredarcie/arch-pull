@@ -81,4 +81,5 @@ test("legacy life counter migrates and a rejected request shows HTTP 503", async
   await page.getByText("Retomar").click();
   await expect(page.locator(".budget")).toContainText("7/10");
   await expect(page.locator(".reject")).toBeVisible();
+  await expect(page.locator(".budget")).toHaveCSS("color","rgb(255, 255, 255)");
 });

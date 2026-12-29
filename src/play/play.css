@@ -451,9 +451,6 @@ dialog,
   font-size: 17px;
   box-shadow: 0 3px #dee8fb;
 }
-.hud span:first-of-type {
-  color: #e83b64;
-}
 .hud span:nth-of-type(2),
 .store span {
   color: #bf7000;
@@ -1009,7 +1006,6 @@ dialog button {
       kick 0.25s;
   }
 
-  .reject,
   .bonus {
     animation:
       notice 1.5s both,
