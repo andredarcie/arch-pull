@@ -1,3 +1,5 @@
+import { historyLog } from "./storage";
+import { roundToday } from "./rhythm";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -34,6 +36,7 @@ const offers = [
     features: [
       "6 simulados com correção guiada",
       "15 temas de flashcards",
+      "Desafio diário e revisão espaçada",
       "Editor de diagramas e histórico",
     ],
   },
@@ -178,6 +181,8 @@ const faq = [
   ],
 ];
 export function Site() {
+  const returning = !!historyLog().length || !!roundToday();
+  const trained = roundToday()?.finished;
   const [open, show] = useState(false);
   return (
     <div className="ap-site">
@@ -221,16 +226,39 @@ export function Site() {
                 que melhorar antes da sua próxima entrevista.
               </p>
               <div className="ap-actions">
-                <a className="ap-btn blue" href="#caso/pedidos">
-                  Fazer diagnóstico <ArrowRight />
+                <a
+                  className="ap-btn blue"
+                  href={
+                    returning
+                      ? trained
+                        ? "#painel"
+                        : "#desafio"
+                      : "#caso/pedidos"
+                  }
+                >
+                  {returning
+                    ? trained
+                      ? "Meu painel"
+                      : "Desafio do dia"
+                    : "Fazer diagnóstico"}{" "}
+                  <ArrowRight />
                 </a>
-                <a className="ap-btn" href="#simulados">
-                  <Play size={16} /> Ver simulados
+                <a
+                  className="ap-btn"
+                  href={returning ? "#simulados" : "#desafio"}
+                >
+                  <Play size={16} />{" "}
+                  {returning ? "Ver simulados" : "Desafio do dia"}
                 </a>
               </div>
               <div className="ap-fine">
                 <Clock3 size={15} />
-                15 minutos <b>·</b> Gratuito <b>·</b> Sem cadastro
+                {returning
+                  ? trained
+                    ? "Treino concluído"
+                    : "2 minutos"
+                  : "Diagnóstico de 15 min"}{" "}
+                <b>·</b> Gratuito <b>·</b> Sem cadastro
               </div>
             </div>
             <Stack />

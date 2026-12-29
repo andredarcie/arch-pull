@@ -57,7 +57,30 @@ export type Attempt = {
 export function historyLog() {
   return read<Attempt[]>("history", []);
 }
+export function activity() {
+  let previous: string[] = [];
+  try {
+    const dates: unknown = JSON.parse(
+      localStorage.getItem("archpull-activity") ?? "[]",
+    );
+    if (Array.isArray(dates))
+      previous = dates.filter((d): d is string => typeof d === "string");
+  } catch {
+    previous = [];
+  }
+  return Array.from(
+    new Set([...previous, ...historyLog().map((r) => r.date)]),
+  ).sort();
+}
 export function record(attempt: Attempt) {
+  try {
+    localStorage.setItem(
+      "archpull-activity",
+      JSON.stringify(Array.from(new Set([...activity(), attempt.date]))),
+    );
+  } catch {
+    window.dispatchEvent(new Event("ap-storage-error"));
+  }
   save("history", [attempt, ...historyLog()].slice(0, config.historyLimit));
 }
 export function download(file: string, content: string, type = "text/plain") {

@@ -5,6 +5,7 @@ import type { Card } from "../data/pairs";
 import { CalendarDays, Play, Flame, History, CheckCircle2, Zap } from "lucide-react";
 import { buttonClass } from "../lib/buttonClass";
 import type { DailyTheme, ThemeCategory } from "../lib/theme";
+import {historyLog} from "../studio/storage";
 import {daily} from "../studio/storage";
 import { mapToCards,type ThemeIndex } from "../lib/theme";
 
@@ -114,7 +115,7 @@ export function CalendarScreen({ activeDays, onStart, onArchive, onReviewWeaknes
   const streak = calcStreak(activeDays);
 
   // Detect whether the user has already played today
-  const playedToday = activeDays.includes(todayIso);
+  const playedToday = historyLog().some(row => row.id === "cards" && row.date === todayIso && row.title === theme?.title);
 
   function handleStart() {
     if (!theme) return;

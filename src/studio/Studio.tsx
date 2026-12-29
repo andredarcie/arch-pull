@@ -1,3 +1,5 @@
+import { Daily, Rhythm, Medals } from "./Daily";
+import { today } from "./storage";
 import { loadThemeFile } from "../lib/themeFile";
 import { lazy, Suspense, useState, useEffect } from "react";
 import {
@@ -243,6 +245,7 @@ function Progress({ log }: { log: Attempt[] }) {
     <>
       <div className="ap-tag">Desempenho</div>
       <h1>Meu progresso</h1>
+      <Medals />
       <Stats log={log} />
       {skills.size > 0 && (
         <section className="ap-panel">
@@ -347,7 +350,7 @@ function Progress({ log }: { log: Attempt[] }) {
     </>
   );
 }
-function Home({ log }: { log: Attempt[] }) {
+function Home({ log, day }: { log: Attempt[]; day: string }) {
   const { data } = useThemeFile<ThemeIndex[]>("index");
   const lesson = data && daily(data);
   const done = log.map((r) => r.id);
@@ -360,13 +363,14 @@ function Home({ log }: { log: Attempt[] }) {
     <>
       <div className="ap-tag">Área de estudo</div>
       <h1>{log.length ? "Continue seu treino." : "Vamos praticar?"}</h1>
-      <div className="ap-focus">
+      <Rhythm day={day} />
+      <div className="ap-panel">
         <div className="ap-tag">
           <Clock3 /> {started ? "Em andamento" : "Simulado · 15 min"}
         </div>
         <h2>{next.title}</h2>
         <p>{next.brief}</p>
-        <a className="ap-btn" href={"#caso/" + next.id}>
+        <a className="ap-btn blue" href={"#caso/" + next.id}>
           {started ? "Retomar" : "Começar"} <ArrowRight />
         </a>
       </div>
@@ -392,6 +396,16 @@ function Home({ log }: { log: Attempt[] }) {
 }
 
 export function Studio() {
+  const [day, setDay] = useState(today);
+  useEffect(() => {
+    const sync = () => setDay(today());
+    const timer = setInterval(sync, 30000);
+    window.addEventListener("focus", sync);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", sync);
+    };
+  }, []);
   const [route, go] = useState(() => location.hash.slice(1));
   const [failed, warn] = useState(false);
   useEffect(() => {
@@ -437,7 +451,11 @@ export function Studio() {
         </Suspense>
       </div>
     );
-  if (!pages.slice(0, -1).some(([id]) => id === page) && page !== "caso")
+  if (
+    !pages.slice(0, -1).some(([id]) => id === page) &&
+    page !== "caso" &&
+    page !== "desafio"
+  )
     return <Site />;
   return (
     <div className="ap-work">
@@ -449,7 +467,11 @@ export function Studio() {
               key={id}
               href={"#" + id}
               aria-current={
-                (page === "caso" ? "catalogo" : page) === id
+                (page === "desafio"
+                  ? "painel"
+                  : page === "caso"
+                    ? "catalogo"
+                    : page) === id
                   ? "page"
                   : undefined
               }
@@ -469,7 +491,9 @@ export function Studio() {
           </p>
         )}
         {page === "painel" ? (
-          <Home log={log} />
+          <Home log={log} day={day} />
+        ) : page === "desafio" ? (
+          <Daily day={day} key={day} />
         ) : page === "editor" ? (
           <Editor scenario={scenario} />
         ) : page === "biblioteca" ? (

@@ -1,4 +1,7 @@
 export const config = {
+  roundSize: 3,
+  intervals: [1, 3, 7, 14, 30],
+  weeklyTarget: 4,
   interviewSeconds: 15 * 60,
   historyLimit: 250,
   editorLimit: 16,

@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import { AnimatePresence } from "framer-motion";
-import { record, today as localDay } from "./studio/storage";
+import { activity, record, today as localDay } from "./studio/storage";
 import { mapToCards, type DailyTheme } from "./lib/theme";
 import { CalendarScreen } from "./components/CalendarScreen";
 import { ArchiveScreen } from "./components/ArchiveScreen";
@@ -21,29 +21,6 @@ import {
 type Screen = "calendar" | "archive" | "game" | "score";
 
 const PASS_THRESHOLD = config.passThreshold;
-const ACTIVITY_KEY = "archpull-activity";
-
-function loadActivity(): string[] {
-  try {
-    const saved = localStorage.getItem(ACTIVITY_KEY);
-    return saved ? (JSON.parse(saved) as string[]) : [];
-  } catch {
-    return [];
-  }
-}
-
-function recordToday(current: string[]): string[] {
-  const today = localDay();
-  if (current.includes(today)) return current;
-  const updated = [...current, today];
-  try {
-    localStorage.setItem(ACTIVITY_KEY, JSON.stringify(updated));
-  } catch {
-    return current;
-  }
-  return updated;
-}
-
 function App({
   theme,
   review = false,
@@ -70,7 +47,7 @@ function App({
   const [gameStartedAt, setGameStartedAt] = useState<number | null>(() =>
     playing ? Date.now() : null,
   );
-  const [activeDays, setActiveDays] = useState<string[]>(loadActivity);
+  const [activeDays, setActiveDays] = useState<string[]>(activity);
   const [weaknessExists, setWeaknessExists] = useState(() => hasWeaknesses());
 
   const goToCalendar = useCallback(() => setScreen("calendar"), []);
@@ -117,7 +94,7 @@ function App({
       setFinalElapsed(
         gameStartedAt ? Math.round((Date.now() - gameStartedAt) / 1000) : 0,
       );
-      setActiveDays((prev) => recordToday(prev));
+      setActiveDays(activity());
       if (isWeaknessSession) {
         resolveReview(
           cards.filter(isPair).slice(0, score + wrong.length),
