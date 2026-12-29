@@ -12,3 +12,6 @@ Original prompt: Simplificar o ArchPull para duas experiências. Desafio diário
 
 - Adicionado um banco compartilhado com uma a três conexões, consultas visíveis, contadores e aviso de saturação. A gravação só confirma e invalida o cache no fim da operação.
 - Passaram 24 testes de navegador e simulação, incluindo vitória nas oito ondas, migração do estado, concorrência e retomada de leituras.
+
+- A arena distingue arquivos, produtos A/B e saldo. Cada produto tem validade e invalidação próprias. Leituras aguardam conexão separadamente dos JOBs.
+- Os 30 testes passaram em desktop e celular, incluindo expiração, espera por conexão, erro 503 e campanha completa.

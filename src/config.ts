@@ -1,4 +1,5 @@
 export const config = {
+  reads: { staticDelay: 0.14, ttl: 8, waitingSlots: 2, maxWait: 1 },
   database: {
     readSeconds: 0.42,
     writeSeconds: 0.68,

@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import {
   build,
+  cached,
   fresh,
   sell,
   step,
@@ -114,7 +115,8 @@ test("one DB connection blocks concurrent writes, then invalidates cache on comm
   build(s, 0, "API");
   build(s, 1, "Pedidos");
   start(s);
-  s.warm = true;
+  s.reads.entries.A.expires = 8;
+  s.reads.entries.B.expires = 8;
   s.timer = 20;
   s.traffic = [
     { id: 0, type: "POST", distance: 224 },
@@ -124,13 +126,14 @@ test("one DB connection blocks concurrent writes, then invalidates cache on comm
   expect(s.db.queries).toHaveLength(1);
   expect(s.db.blocked).toBeGreaterThan(0);
   expect(s.traffic).toHaveLength(1);
-  expect(s.warm).toBe(true);
+  expect(cached(s, "A")).toBe(true);
   expect(s.served).toBe(0);
   sell(s, 1);
   expect(s.blocks[1]).toBeTruthy();
   for (let i = 0; i < 43; i++) step(s, 1 / 60);
   expect(s.db.writes).toBe(1);
-  expect(s.warm).toBe(false);
+  expect(cached(s, "A")).toBe(false);
+  expect(cached(s, "B")).toBe(true);
   expect(s.served).toBe(1);
   expect(s.effects.some((e) => e.status === 201)).toBe(true);
 });
@@ -139,7 +142,8 @@ test("cache hits skip the database", () => {
   build(s, 0, "API");
   build(s, 1, "Cache");
   start(s);
-  s.warm = true;
+  s.reads.entries.A.expires = 8;
+  s.reads.entries.B.expires = 8;
   s.timer = 20;
   s.traffic = [{ id: 0, type: "GET", distance: 210 }];
   step(s, 0.01);
@@ -159,4 +163,79 @@ test("in-flight read survives pause and reload", async ({ page }) => {
   await advance(page, 550);
   await page.getByLabel("Banco de dados nível 1").click();
   await expect(page.locator(".db-info")).toContainText("1Leituras");
+});
+
+function readScenario() {
+  const s = fresh();
+  s.coins = 1000;
+  build(s, 0, "API");
+  build(s, 1, "Cache");
+  start(s);
+  s.timer = 20;
+  s.reads.entries.A.expires = 8;
+  return s;
+}
+test("static files skip the DB and a balance never uses a product entry", () => {
+  const s = readScenario();
+  s.traffic = [
+    { id: 0, type: "GET", resource: "file", distance: 210 },
+    { id: 1, type: "GET", resource: "balance", distance: 210 },
+  ];
+  step(s, 0.01);
+  expect(s.reads.files).toBe(1);
+  expect(s.db.queries).toHaveLength(0);
+  expect(s.blocks[0]?.cool).toBe(0.14);
+  step(s, 0.15);
+  expect(s.db.queries[0].resource).toBe("balance");
+  step(s, 0.43);
+  expect(s.reads.balances).toBe(1);
+  expect(s.db.hits).toBe(0);
+  expect(s.db.reads).toBe(1);
+});
+test("cache isolates products and expires eight seconds after fill", () => {
+  const s = readScenario();
+  s.traffic = [{ id: 0, type: "GET", resource: "B", distance: 210 }];
+  step(s, 0.01);
+  expect(s.db.queries[0].resource).toBe("B");
+  step(s, 0.43);
+  expect(cached(s, "B")).toBe(true);
+  s.traffic = [{ id: 1, type: "GET", resource: "B", distance: 210 }];
+  step(s, 0.01);
+  expect(s.db.hits).toBe(1);
+  for (let i = 0; i < 800; i++) step(s, 0.01);
+  expect(cached(s, "B")).toBe(false);
+  s.traffic = [{ id: 2, type: "GET", resource: "B", distance: 210 }];
+  step(s, 0.01);
+  expect(s.db.queries).toHaveLength(1);
+});
+test("two GETs wait separately from jobs, the second times out under overload", () => {
+  const s = readScenario();
+  build(s, 2, "API");
+  build(s, 3, "API");
+  build(s, 5, "Pedidos");
+  s.db.queries.push({
+    type: "POST",
+    source: 5,
+    remaining: 0.68,
+    duration: 0.68,
+  });
+  s.traffic = [0, 1, 2].map((id) => ({
+    type: "GET",
+    resource: "balance",
+    id,
+    distance: 340,
+  }));
+  step(s, 0.01);
+  expect(s.reads.pending).toHaveLength(2);
+  expect(waiting(s)).toBe(0);
+  expect(s.traffic).toHaveLength(1);
+  const first = s.reads.pending[0].source;
+  sell(s, first);
+  expect(s.blocks[first]).toBeTruthy();
+  for (let i = 0; i < 69; i++) step(s, 0.01);
+  expect(s.db.queries[0].source).toBe(first);
+  for (let i = 0; i < 33; i++) step(s, 0.01);
+  expect(s.reads.timeouts).toBe(1);
+  expect(s.errors).toBe(1);
+  expect(s.effects.at(-1)?.status).toBe(503);
 });

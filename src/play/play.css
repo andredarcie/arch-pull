@@ -541,19 +541,32 @@ canvas {
   grid-column: 2;
 }
 .legend {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  width: 100%;
   grid-row: 1;
   align-self: center;
   gap: 4px;
   font-size: 13px;
 }
 .legend span {
+  grid-column: span 2;
+  text-align: center;
+  font-size: 12px;
   border-radius: 10px;
-  padding: 6px;
+  padding: 4px 1px;
   color: white;
-  background: #167bdd;
+  background: #007969;
   font-weight: 900;
 }
-.legend span + span {
+.legend span:nth-child(2) {
+  background: #a65400;
+}
+.legend span:nth-child(3) {
+  background: #136ccb;
+}
+.legend span:nth-child(n + 4) {
+  grid-column: span 3;
   background: #d83168;
 }
 .legend span:last-child {
@@ -671,9 +684,7 @@ dialog button {
   .command strong {
     font-size: 17px;
   }
-  .legend {
-    gap: 12px;
-  }
+
   .store {
     grid-template-columns: repeat(5, 1fr);
   }

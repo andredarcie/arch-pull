@@ -27,13 +27,13 @@ export const towers = {
     price: 70,
     radius: 156,
     delay: 1.62,
-    help: "Atende todos os tipos, um por vez.",
+    help: "Serve arquivos locais e consulta o BD para produtos e saldo.",
   },
   Cache: {
     price: 60,
     radius: 152,
     delay: 0.28,
-    help: "GET rápido após a API atender a primeira leitura. POST invalida.",
+    help: "Guarda A e B separadamente por 8 s. Cada pedido invalida o produto afetado.",
   },
   Pedidos: {
     price: 85,
@@ -60,31 +60,31 @@ export type RequestType = "GET" | "POST" | "JOB";
 export const waves = [
   {
     name: "Catálogo",
-    pattern: "GGGG",
+    pattern: "DSASBS",
     amount: 9,
     interval: 1.18,
     speed: 93,
-    tip: "Coloque uma API perto da curva.",
+    tip: "A API entrega arquivos sem usar o banco.",
   },
   {
     name: "Produto viral",
-    pattern: "GGGGGG",
+    pattern: "AAAAABAAAAAS",
     amount: 21,
     interval: 0.52,
     speed: 111,
-    tip: "Cache acelera leituras repetidas.",
+    tip: "Use cache para repetir A e B sem consultar o BD.",
   },
   {
     name: "Compras",
-    pattern: "PPGPP",
+    pattern: "PPDPP",
     amount: 24,
     interval: 0.53,
     speed: 112,
-    tip: "Pedidos assume as escritas POST.",
+    tip: "Pedidos grava no BD. Saldo exige leitura atual.",
   },
   {
     name: "Envio de recibos",
-    pattern: "JJJJG",
+    pattern: "JJJJS",
     amount: 23,
     interval: 0.52,
     speed: 122,
@@ -92,7 +92,7 @@ export const waves = [
   },
   {
     name: "Promoção",
-    pattern: "GGPJGGJP",
+    pattern: "ABPJADJP",
     amount: 36,
     interval: 0.36,
     speed: 142,
@@ -100,7 +100,7 @@ export const waves = [
   },
   {
     name: "Pico de pedidos",
-    pattern: "PPPGPJP",
+    pattern: "PPPSPJP",
     amount: 40,
     interval: 0.33,
     speed: 148,
@@ -108,7 +108,7 @@ export const waves = [
   },
   {
     name: "Lote de tarefas",
-    pattern: "JJJGJJJP",
+    pattern: "JJJDJJJP",
     amount: 44,
     interval: 0.32,
     speed: 157,
@@ -116,7 +116,7 @@ export const waves = [
   },
   {
     name: "Black Friday",
-    pattern: "GPJJGPGPGJ",
+    pattern: "APJJBPDPSJ",
     amount: 68,
     interval: 0.225,
     speed: 177,
@@ -131,7 +131,42 @@ export type Tower = {
   handled: number;
   queued: number;
 };
-export type Unit = { id: number; type: RequestType; distance: number };
+export type Resource = "file" | "balance" | "A" | "B";
+export type Unit = {
+  id: number;
+  type: RequestType;
+  distance: number;
+  resource?: Resource;
+};
+type Product = "A" | "B";
+export function product(resource?: Resource): Product | undefined {
+  if (resource === "file" || resource === "balance") return undefined;
+  return resource ?? "A";
+}
+function newEntry() {
+  return { expires: 0, revision: 0 };
+}
+export function createReads() {
+  return {
+    entries: { A: newEntry(), B: newEntry() },
+    files: 0,
+    balances: 0,
+    waits: 0,
+    timeouts: 0,
+    pending: [] as { source: number; resource: Resource; until: number }[],
+  };
+}
+export function cached(s: ArenaState, key: Product) {
+  return s.reads.entries[key].expires > s.clock;
+}
+export function restoreReads(s: ArenaState & { warm?: boolean }) {
+  if (!s.reads) {
+    s.reads = createReads();
+    if (s.warm) s.reads.entries.A.expires = s.clock + config.reads.ttl;
+  }
+  delete s.warm;
+}
+
 export type Effect = {
   sx: number;
   sy: number;
@@ -145,6 +180,8 @@ export type Effect = {
 export const dbPosition = [292, 66] as const;
 type Query = {
   source: number;
+  resource?: Resource;
+  revision?: number;
   type: "GET" | "POST";
   remaining: number;
   duration: number;
@@ -167,7 +204,7 @@ export type ArenaState = {
   errors: number;
   served: number;
   spawned: number;
-  warm: boolean;
+  reads: ReturnType<typeof createReads>;
   timer: number;
   clock: number;
   blocks: (Tower | null)[];
@@ -184,7 +221,7 @@ export function fresh(): ArenaState {
     errors: 0,
     served: 0,
     spawned: 0,
-    warm: false,
+    reads: createReads(),
     timer: 0,
     clock: 0,
     blocks: pads.map(() => null),
@@ -230,6 +267,7 @@ export function sell(s: ArenaState, i: number) {
   if (
     !t ||
     s.db.queries.some((q) => q.source === i) ||
+    s.reads.pending.some((q) => q.source === i) ||
     (t.kind === "API" &&
       s.blocks.filter((b) => b?.kind === "API").length === 1) ||
     t.queued ||
@@ -240,13 +278,15 @@ export function sell(s: ArenaState, i: number) {
     return;
   s.coins += refund(t);
   s.blocks[i] = null;
+  if (t.kind === "Cache" && !s.blocks.some((b) => b?.kind === "Cache")) {
+    for (const entry of Object.values(s.reads.entries)) entry.expires = 0;
+  }
 }
 export function start(s: ArenaState) {
   if (s.mode !== "ready" || !s.blocks.some((t) => t?.kind === "API")) return;
   s.mode = "running";
   s.spawned = 0;
   s.timer = 0;
-  s.warm = false;
 }
 const lengths = paths
   .slice(1)
@@ -274,8 +314,10 @@ function eligible(s: ArenaState, t: Tower, r: Unit) {
   switch (t.kind) {
     case "API":
       return true;
-    case "Cache":
-      return r.type === "GET" && s.warm;
+    case "Cache": {
+      const key = product(r.resource);
+      return r.type === "GET" && key !== undefined && cached(s, key);
+    }
     case "Pedidos":
       return r.type === "POST";
     case "Fila":
@@ -288,11 +330,43 @@ function eligible(s: ArenaState, t: Tower, r: Unit) {
       return r.type === "JOB";
   }
 }
-function serve(s: ArenaState, t: Tower, type: RequestType) {
+function serve(s: ArenaState, t: Tower) {
   s.served++;
   s.coins += 1;
   t.handled++;
-  if (type !== "JOB") s.warm = type === "GET";
+}
+function reject(s: ArenaState, type: RequestType, x: number, y: number) {
+  s.missed[type]++;
+  s.errors++;
+  s.effects.push({
+    sx: x,
+    sy: y,
+    tx: x,
+    ty: y,
+    age: 0,
+    type,
+    lost: true,
+    status: 503,
+  });
+  if (s.errors >= failureLimit) s.mode = "lost";
+}
+function query(
+  s: ArenaState,
+  source: number,
+  type: "GET" | "POST",
+  resource: Resource,
+) {
+  const duration =
+    type === "GET" ? config.database.readSeconds : config.database.writeSeconds;
+  const key = product(resource);
+  s.db.queries.push({
+    source,
+    type,
+    resource,
+    revision: key ? s.reads.entries[key].revision : undefined,
+    duration,
+    remaining: duration,
+  });
 }
 function processQueries(s: ArenaState, dt: number) {
   const db = s.db;
@@ -302,9 +376,25 @@ function processQueries(s: ArenaState, dt: number) {
     if (q.remaining > 0) return true;
     const tower = s.blocks[q.source];
     if (!tower) throw new Error("Consulta sem serviço");
-    if (q.type === "GET") db.reads++;
-    else db.writes++;
-    serve(s, tower, q.type);
+    const key = product(q.resource);
+    if (q.type === "GET") {
+      db.reads++;
+      if (q.resource === "balance") s.reads.balances++;
+      if (key && s.blocks.some((b) => b?.kind === "Cache")) {
+        const entry = s.reads.entries[key];
+        // An older read must not repopulate a product after a concurrent write.
+        if (entry.revision === (q.revision ?? 0))
+          entry.expires = s.clock + config.reads.ttl;
+      }
+    } else {
+      db.writes++;
+      if (key) {
+        const entry = s.reads.entries[key];
+        entry.revision++;
+        entry.expires = 0;
+      }
+    }
+    serve(s, tower);
     const [tx, ty] = pads[q.source];
     s.effects.push({
       sx: dbPosition[0],
@@ -318,6 +408,19 @@ function processQueries(s: ArenaState, dt: number) {
     });
     return false;
   });
+  const pending = s.reads.pending;
+  while (pending.length) {
+    const first = pending[0];
+    if (first.until <= s.clock) {
+      pending.shift();
+      s.reads.timeouts++;
+      reject(s, "GET", pads[first.source][0], pads[first.source][1]);
+      if (s.mode === "lost") return;
+    } else if (db.queries.length < db.level) {
+      pending.shift();
+      query(s, first.source, "GET", first.resource);
+    } else break;
+  }
 }
 export function step(s: ArenaState, dt: number) {
   if (s.mode !== "running") return;
@@ -326,15 +429,31 @@ export function step(s: ArenaState, dt: number) {
   s.timer -= dt;
   if (s.timer <= 0 && s.spawned < wave.amount) {
     const tag = wave.pattern[s.spawned % wave.pattern.length];
+    const id = s.spawned++;
     s.traffic.push({
       distance: 0,
-      id: s.spawned++,
-      type: tag === "G" ? "GET" : tag === "P" ? "POST" : "JOB",
+      id,
+      type: tag === "P" ? "POST" : tag === "J" ? "JOB" : "GET",
+      resource:
+        tag === "S"
+          ? "file"
+          : tag === "D"
+            ? "balance"
+            : tag === "B"
+              ? "B"
+              : tag === "P"
+                ? id % 2
+                  ? "B"
+                  : "A"
+                : tag === "J"
+                  ? undefined
+                  : "A",
     });
     s.timer += wave.interval;
   }
   s.effects = s.effects.filter((e) => (e.age += dt) < (e.lost ? 1 : 0.64));
   processQueries(s, dt);
+  if (s.mode !== "running") return;
   for (const r of s.traffic) r.distance += dt * wave.speed;
   for (const kind of ["Worker", "Cache", "Pedidos", "Fila", "API"] as const) {
     s.blocks.forEach((t, i) => {
@@ -349,7 +468,7 @@ export function step(s: ArenaState, dt: number) {
         if (queue) {
           queue.queued--;
           t.cool = delay;
-          serve(s, t, "JOB");
+          serve(s, t);
           s.effects.push({
             sx: pads[source][0],
             sy: pads[source][1],
@@ -368,33 +487,41 @@ export function step(s: ArenaState, dt: number) {
         if (Math.hypot(p.x - tx, p.y - ty) > range(t)) return false;
         if (
           r.type !== "JOB" &&
+          r.resource !== "file" &&
           kind !== "Cache" &&
           s.db.queries.length >= s.db.level
         ) {
           s.db.blocked = config.database.alertSeconds;
-          return false;
+          return (
+            r.type === "GET" &&
+            s.reads.pending.length < config.reads.waitingSlots
+          );
         }
         return true;
       });
       if (index < 0) return;
       const [r] = s.traffic.splice(index, 1);
       const { x: sx, y: sy } = position(r.distance);
-      if (r.type !== "JOB" && kind !== "Cache") {
-        const duration =
+      if (r.type !== "JOB" && kind !== "Cache" && r.resource !== "file") {
+        if (s.db.queries.length >= s.db.level) {
+          s.reads.pending.push({
+            source: i,
+            resource: r.resource ?? "A",
+            until: s.clock + config.reads.maxWait,
+          });
+          s.reads.waits++;
+        } else query(s, i, r.type, r.resource ?? "A");
+        t.cool = Math.max(
           r.type === "GET"
             ? config.database.readSeconds
-            : config.database.writeSeconds;
-        s.db.queries.push({
-          source: i,
-          type: r.type,
-          duration,
-          remaining: duration,
-        });
-        t.cool = Math.max(duration, delay);
+            : config.database.writeSeconds,
+          delay,
+        );
         s.effects.push({ sx, sy, tx, ty, age: 0, type: r.type, lost: false });
         return;
       }
       if (kind === "Cache") s.db.hits++;
+      if (r.resource === "file") s.reads.files++;
       s.effects.push({
         sx,
         sy,
@@ -405,38 +532,28 @@ export function step(s: ArenaState, dt: number) {
         lost: false,
         status: r.type === "GET" ? 200 : 202,
       });
-      t.cool = delay * (kind === "API" && r.type === "JOB" ? 1.9 : 1);
+      t.cool =
+        r.resource === "file"
+          ? config.reads.staticDelay
+          : delay * (kind === "API" && r.type === "JOB" ? 1.9 : 1);
       if (kind === "Fila") {
         t.queued++;
         t.handled++;
-      } else serve(s, t, r.type);
+      } else serve(s, t);
     });
   }
   while (s.traffic.length && s.traffic[0].distance >= end) {
     const r = s.traffic.shift();
     if (!r) break;
-    s.missed[r.type]++;
-    s.errors++;
-    s.effects.push({
-      sx: 771,
-      sy: 359,
-      tx: 771,
-      ty: 359,
-      age: 0,
-      type: r.type,
-      lost: true,
-      status: 503,
-    });
-    if (s.errors >= failureLimit) {
-      s.mode = "lost";
-      return;
-    }
+    reject(s, r.type, 771, 359);
+    if (s.mode !== "running") return;
   }
   if (
     s.spawned === wave.amount &&
     !s.traffic.length &&
     !waiting(s) &&
-    !s.db.queries.length
+    !s.db.queries.length &&
+    !s.reads.pending.length
   ) {
     s.db.blocked = 0;
     if (s.wave === waves.length - 1) s.mode = "won";

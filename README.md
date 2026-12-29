@@ -14,16 +14,24 @@ Defenda o sistema por oito ondas. Primeiro toque em um terreno, construa uma API
 |---|---|
 |Banco de dados|Já instalado. Toque no BD para conferir leituras, gravações e acessos ao cache. Aumente de uma para três conexões por 35 e 65 moedas.|
 |API|Processa GET, POST e JOB. Tarefas longas ocupam a API por mais tempo.|
-|Cache|Acelera GET após a primeira leitura. Um POST invalida a cópia.|
+|Cache|Responde a GETs de A e B dentro do alcance enquanto a cópia está válida.|
 |Pedidos|Microsserviço dedicado a POST.|
 |Fila|Retém até seis tarefas por nível para os workers.|
 |Worker|Drena primeiro as filas e depois aceita tarefas no alcance.|
 
 GET devolve 200 na leitura. POST cria um pedido com 201. JOB representa a submissão de uma tarefa assíncrona aceita com 202. Música e efeitos podem ser silenciados separadamente.
 
-Uma consulta GET ocupa uma conexão por 0,42 s e uma gravação POST por 0,68 s. Quando todas estão ocupadas, novas requisições seguem pela rota até outro serviço ou a saída. Uma resposta em cache dispensa o banco. O código 201 e a invalidação do cache só aparecem após a gravação.
+### Três caminhos para o mesmo método GET
 
-A arena modela um único recurso em cache e filas compartilhadas. O tempo de recarga representa capacidade ocupada. Ao sair, a partida fica salva para retomar em pausa.
+|Recurso|Caminho na arena|
+|---|---|
+|Arquivo estático (ARQ)|A API serve o arquivo local e fica ocupada por 0,14 s, mesmo com o banco cheio.|
+|Produto A ou B|Com a torre Cache instalada, uma consulta concluída guarda o produto por 8 s. Um acerto dispensa API e banco. Uma compra confirmada invalida apenas o produto vendido.|
+|Saldo|A API consulta o banco em toda leitura para buscar o valor atual.|
+
+Uma leitura ocupa uma conexão por 0,42 s e uma gravação por 0,68 s. Com o banco ocupado, até dois GETs podem aguardar conexão por ordem de chegada. Se a espera atingir 1 s, o serviço responde 503. Quando não há vaga na espera, a requisição segue pela rota. A torre Fila continua dedicada a JOBs.
+
+Os tempos e limites são escolhas da simulação. O [método GET](https://www.rfc-editor.org/rfc/rfc9110.html#section-9.3.1) é o mesmo nos três casos. A e B representam URLs distintas na [chave de cache](https://www.rfc-editor.org/rfc/rfc9111.html#section-2). Ao sair, a partida fica salva para retomar em pausa.
 
 ## Desenvolvimento
 

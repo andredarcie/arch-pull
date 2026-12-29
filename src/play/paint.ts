@@ -6,6 +6,7 @@ import {
   range,
   type ArenaState,
   type RequestType,
+  type Resource,
 } from "./engine";
 type Pen = CanvasRenderingContext2D;
 function circle(c: Pen, x: number, y: number, r: number, color: string) {
@@ -150,15 +151,37 @@ export function landscape(c: Pen) {
   }
 }
 const colors = { GET: "#1387f6", POST: "#e33468", JOB: "#8a4dea" };
-function packet(c: Pen, x: number, y: number, type: RequestType) {
+function packet(
+  c: Pen,
+  x: number,
+  y: number,
+  type: RequestType,
+  resource?: Resource,
+) {
+  const tint =
+    type !== "GET"
+      ? colors[type]
+      : resource === "file"
+        ? "#008575"
+        : resource === "balance"
+          ? colors.GET
+          : "#bc6000";
+  const label =
+    type !== "GET"
+      ? type
+      : resource === "file"
+        ? "ARQ"
+        : resource === "balance"
+          ? "SALDO"
+          : "GET " + (resource ?? "A");
   rect(c, x - 23, y - 19, 46, 43, 12, "#172d60");
-  rect(c, x - 21, y - 19, 42, 39, 10, colors[type]);
+  rect(c, x - 21, y - 19, 42, 39, 10, tint);
   rect(c, x - 16, y - 14, 32, 14, 6, "#17274b");
   for (const dx of [-7, 7]) circle(c, x + dx, y - 7, 3.2, "white");
   c.font = "900 14px Nunito Variable, sans-serif";
   c.textAlign = "center";
   c.fillStyle = "white";
-  c.fillText(type, x, y + 15);
+  c.fillText(label, x, y + 15, 39);
 }
 export function paint(
   c: Pen,
@@ -197,7 +220,7 @@ export function paint(
   }
   for (const r of s.traffic) {
     const { x, y } = position(r.distance);
-    packet(c, x, y + Math.sin(s.clock * 10 + r.id) * 3, r.type);
+    packet(c, x, y + Math.sin(s.clock * 10 + r.id) * 3, r.type, r.resource);
   }
   for (const e of s.effects) {
     const a = Math.min(1, e.age / 0.33);

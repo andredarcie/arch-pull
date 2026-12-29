@@ -18,6 +18,8 @@ import { Machine } from "./Art";
 import {
   build,
   fresh,
+  cached,
+  restoreReads,
   createDatabase,
   dbPosition,
   dbPrice,
@@ -51,6 +53,7 @@ function initial(): Session {
   game.errors ??= failureLimit - (game.hp ?? failureLimit);
   delete game.hp;
   game.db ??= createDatabase();
+  restoreReads(game);
   if (game.mode === "running") game.mode = "paused";
   return { game, selected: -1, speed: 1 };
 }
@@ -77,7 +80,9 @@ export function Arena() {
   const block = s.blocks[i];
   const dbSelected = i === pads.length,
     cost = dbPrice(s);
-  const busy = s.db.queries.some((q) => q.source === i);
+  const busy =
+    s.reads.pending.some((q) => q.source === i) ||
+    s.db.queries.some((q) => q.source === i);
   const active = s.mode === "running",
     paused = s.mode === "paused",
     over = s.mode === "lost" || s.mode === "won";
@@ -333,7 +338,11 @@ export function Arena() {
                     <b key={t.handled} className="burst" aria-hidden="true" />
                   )}
                   <small>
-                    {t.kind === "Fila" ? t.queued + "/" + 6 * t.level : t.kind}{" "}
+                    {s.reads.pending.some((q) => q.source === j)
+                      ? "Espera"
+                      : t.kind === "Fila"
+                        ? t.queued + "/" + 6 * t.level
+                        : t.kind}{" "}
                     · {t.level}
                   </small>
                   <i
@@ -394,7 +403,9 @@ export function Arena() {
       {!over && (
         <>
           <div className="legend">
-            <span>GET · Ler</span>
+            <span>GET arquivo</span>
+            <span>GET A/B</span>
+            <span>GET saldo</span>
             <span>POST · Gravar</span>
             <span>JOB · Tarefa</span>
           </div>
@@ -405,15 +416,17 @@ export function Arena() {
                 {active && " · " + s.spawned + "/" + wave.amount}
               </strong>
               <p>
-                {s.db.blocked > 0
-                  ? cost === null
-                    ? "Banco saturado. Use cache para aliviar as leituras."
-                    : "Banco saturado. Toque no BD para ampliar."
-                  : !hasAPI && !active && !paused
-                    ? "Toque em + e construa uma API."
-                    : jobs
-                      ? "Na fila: " + jobs
-                      : wave.tip}
+                {s.reads.pending.length
+                  ? "Esperando conexão · " + s.reads.pending.length + "/2"
+                  : s.db.blocked > 0
+                    ? cost === null
+                      ? "Banco saturado. Use cache para aliviar as leituras."
+                      : "Banco saturado. Toque no BD para ampliar."
+                    : !hasAPI && !active && !paused
+                      ? "Toque em + e construa uma API."
+                      : jobs
+                        ? "Na fila: " + jobs
+                        : wave.tip}
               </p>
             </div>
             <button
@@ -463,9 +476,20 @@ export function Arena() {
                       <b>{s.db.hits}</b>No cache
                     </span>
                   </div>
+                  <div>
+                    <span>
+                      <b>{s.reads.files}</b>Arquivos
+                    </span>
+                    <span>
+                      <b>{s.reads.balances}</b>Saldos
+                    </span>
+                    <span>
+                      <b>{s.reads.timeouts}</b>Expiraram
+                    </span>
+                  </div>
                   <p>
-                    GET consulta o banco se não passar pelo cache. POST grava e
-                    invalida o cache.
+                    Arquivo usa só a API. Saldo sempre consulta o BD. Até 2
+                    leituras podem esperar 1 s por conexão.
                   </p>
                   <button
                     className="push violet"
@@ -548,7 +572,7 @@ export function Arena() {
                         {
                           {
                             API: "Todos",
-                            Cache: "GET",
+                            Cache: "GET A/B",
                             Pedidos: "POST",
                             Fila: "Guarda",
                             Worker: "JOB",
@@ -570,8 +594,18 @@ export function Arena() {
                 ? "Construa um Worker para ativar a fila."
                 : s.blocks.some((t) => t?.kind === "Cache")
                   ? "Cache " +
-                    (s.warm ? "ativo" : "frio") +
-                    " · GET aquece, POST invalida."
+                    (["A", "B"] as const)
+                      .map(
+                        (key) =>
+                          key +
+                          " " +
+                          (cached(s, key)
+                            ? Math.ceil(
+                                s.reads.entries[key].expires - s.clock,
+                              ) + " s"
+                            : "frio"),
+                      )
+                      .join(" · ")
                   : "Toque no BD para ver as conexões. 10 erros 503 encerram a partida."}
             </p>
           )}
