@@ -180,11 +180,38 @@ export function paint(
     packet(c, x, y + Math.sin(s.clock * 10 + r.id) * 3, r.type);
   }
   for (const e of s.effects) {
-    const a = e.age / 0.33;
+    const a = Math.min(1, e.age / 0.33);
+    if (e.status && !e.lost) {
+      c.save();
+      c.globalAlpha = Math.min(1, Math.max(0, (0.64 - e.age) * 4));
+      const cx = Math.max(39, Math.min(761, e.sx)),
+        cy = e.sy - 20 - e.age * 72;
+      c.textAlign = "center";
+      c.font = '1000 21px "Nunito Variable",sans-serif';
+      c.lineWidth = 5;
+      c.strokeStyle = "#065951";
+      c.fillStyle = "#eaff92";
+      c.strokeText(String(e.status), cx, cy);
+      c.fillText(String(e.status), cx, cy);
+      c.restore();
+    }
+    if (e.lost) {
+      c.save();
+      c.globalAlpha = 1 - a;
+      c.beginPath();
+      c.arc(e.sx, e.sy, 10 + 70 * a, 0, Math.PI * 2);
+      c.strokeStyle = "#ff3856";
+      c.lineWidth = 14 * (1 - a);
+      c.stroke();
+      c.restore();
+    }
     const x = e.sx + (e.tx - e.sx) * a,
       y = e.sy + (e.ty - e.sy) * a;
     c.globalAlpha = Math.max(0, 1 - a);
     if (!e.lost) {
+      c.save();
+      c.shadowBlur = 14;
+      c.shadowColor = colors[e.type];
       c.strokeStyle = colors[e.type];
       c.lineWidth = 10;
       c.beginPath();
@@ -195,6 +222,7 @@ export function paint(
       c.lineWidth = 4;
       c.stroke();
       circle(c, x, y, 11, "#ffffff");
+      c.restore();
     }
     for (let j = 0; j < 7; j++)
       circle(

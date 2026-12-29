@@ -6,3 +6,6 @@ Original prompt: Simplificar o ArchPull para duas experiências. Desafio diário
 - A entrada pública agora tem apenas o desafio de três figuras por questão e a arena de oito ondas.
 - Validados o limite diário, a migração, a virada de dia, as filas, a vitória e a derrota nos testes automatizados. A campanha mista venceu. A defesa de uma só API colapsou.
 - O progresso continua local a cada navegador. Não há sincronização de dispositivos.
+
+- Adicionados efeitos nos dois modos e trilha instrumental da arena. A recusa por sobrecarga consome o orçamento de 10 erros HTTP 503. O save antigo é convertido ao abrir.
+- Verificadas a pausa da música, a preferência de efeitos, a recusa por sobrecarga e a versão offline. Os 18 testes passaram.

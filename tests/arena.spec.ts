@@ -99,5 +99,6 @@ test("single API overload ends the game", () => {
       step(s, 1 / 60);
   }
   expect(s.mode).toBe("lost");
-  expect(s.hp).toBe(0);
+  expect(s.errors).toBe(10);
+  expect(s.effects.at(-1)?.status).toBe(503);
 });

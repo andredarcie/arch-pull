@@ -1,5 +1,9 @@
+import { cue, toggle, settings } from "./sound";
 import { useEffect, useState } from "react";
 import {
+  Music,
+  Volume2,
+  VolumeX,
   ArrowLeft,
   ArrowRight,
   Check,
@@ -71,6 +75,7 @@ function Challenge({ day, notify }: { day: string; notify: () => void }) {
     );
   function answer(i: number) {
     if (picked !== undefined) return;
+    cue(i === card.answer ? "correct" : "wrong");
     const next = { ...state, answers: [...answers, i] };
     persist(next);
     set(next);
@@ -82,6 +87,7 @@ function Challenge({ day, notify }: { day: string; notify: () => void }) {
         : { ...state, index: index + 1 };
     persist(next);
     set(next);
+    cue(next.done ? "complete" : "tap");
     if (next.done) notify();
     window.scrollTo(0, 0);
   }
@@ -192,10 +198,38 @@ export function Play() {
               ArchPull
             </a>
           )}
-          <span className="streak">
-            <Flame fill="#ffad21" />
-            {length} {length === 1 ? "dia" : "dias"}
-          </span>
+          <div className="audio-bar">
+            {arena && (
+              <button
+                aria-label="Música"
+                title="Música"
+                aria-pressed={settings.music}
+                onClick={() => {
+                  toggle("music");
+                  refresh((n) => n + 1);
+                }}
+              >
+                <Music />
+              </button>
+            )}
+            <button
+              aria-label="Efeitos sonoros"
+              title="Efeitos sonoros"
+              aria-pressed={settings.effects}
+              onClick={() => {
+                toggle("effects");
+                refresh((n) => n + 1);
+              }}
+            >
+              {settings.effects ? <Volume2 /> : <VolumeX />}
+            </button>
+            {!arena && (
+              <span className="streak">
+                <Flame fill="#ffad21" />
+                {length} {length === 1 ? "dia" : "dias"}
+              </span>
+            )}
+          </div>
         </div>
       </header>
       {storageError && (
@@ -215,7 +249,11 @@ export function Play() {
               <h1>Desafio diário</h1>
               <p>{round.done ? "Até amanhã!" : "3 perguntas por dia"}</p>
               <Week day={day} />
-              <a className="push blue" href="#desafio">
+              <a
+                className="push blue"
+                onClick={() => cue("tap")}
+                href="#desafio"
+              >
                 {round.done ? <Check /> : <Zap />}
                 {round.done
                   ? "Concluído"
@@ -235,7 +273,11 @@ export function Play() {
                   <Machine key={name} name={name} />
                 ))}
               </div>
-              <a className="push violet" href="#arena">
+              <a
+                className="push violet"
+                onClick={() => cue("tap")}
+                href="#arena"
+              >
                 <Swords />
                 Jogar
               </a>

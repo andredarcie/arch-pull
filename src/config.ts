@@ -1,4 +1,5 @@
 export const config = {
+  failureLimit: 10,
   roundSize: 3,
   intervals: [1, 3, 7, 14, 30],
   weeklyTarget: 4,

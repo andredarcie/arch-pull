@@ -1,10 +1,11 @@
+import { cue, soundtrack, unlock } from "./sound";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowUp,
   Check,
   Coins,
   FastForward,
-  Heart,
+  ServerCrash,
   Pause,
   Play,
   Plus,
@@ -17,6 +18,7 @@ import { Machine } from "./Art";
 import {
   build,
   fresh,
+  failureLimit,
   kinds,
   pads,
   price,
@@ -41,13 +43,16 @@ declare global {
 }
 type Session = { game: ArenaState; selected: number; speed: number };
 function initial(): Session {
-  const game = read("defense-v1", fresh());
+  const game = read<ArenaState & { hp?: number }>("defense-v1", fresh());
+  game.errors ??= failureLimit - (game.hp ?? failureLimit);
+  delete game.hp;
   if (game.mode === "running") game.mode = "paused";
   return { game, selected: -1, speed: 1 };
 }
 export function Arena() {
   const [session, render] = useState(initial);
   const live = useRef<Session>(session);
+  const [baseline, setBaseline] = useState(session.game.errors);
   function act(change: (draft: Session) => void) {
     const draft = structuredClone(live.current);
     change(draft);
@@ -68,6 +73,10 @@ export function Arena() {
   const active = s.mode === "running",
     paused = s.mode === "paused",
     over = s.mode === "lost" || s.mode === "won";
+  useEffect(() => {
+    soundtrack(active);
+    return () => soundtrack(false);
+  }, [active]);
   const wave = waves[s.wave];
   const hasAPI = s.blocks.some((t) => t?.kind === "API");
   const jobs = waiting(s);
@@ -106,12 +115,25 @@ export function Arena() {
       lastGame = game;
       lastSelection = session.selected;
       if (wasRunning) {
+        const before = game.served,
+          errors = game.errors,
+          previous = game.effects.at(-1);
         for (
           let dt = ms * session.speed;
           dt > 0 && game.mode === "running";
           dt -= 1000 / 60
         )
           step(game, Math.min(dt / 1000, 1 / 60));
+        const hit = game.effects.at(-1);
+        if (game.mode === "lost") cue("loss");
+        else if (game.mode === "won") cue("complete");
+        else if (game.errors > errors) cue("error");
+        else if (game.mode === "ready") cue("clear");
+        else if (hit && hit !== previous && !hit.lost)
+          cue(
+            hit.type === "GET" ? "get" : hit.type === "POST" ? "post" : "job",
+          );
+        else if (game.served > before) cue("get");
         since += ms;
         if (since > 1500 || game.mode !== "running") {
           save("defense-v1", game);
@@ -155,6 +177,7 @@ export function Arena() {
     window.addEventListener("pagehide", pause);
     frame = requestAnimationFrame(loop);
     return () => {
+      soundtrack(false);
       cancelAnimationFrame(frame);
       document.removeEventListener("visibilitychange", hidden);
       window.removeEventListener("pagehide", pause);
@@ -164,6 +187,8 @@ export function Arena() {
     };
   }, []);
   const reset = () => {
+    setBaseline(0);
+    cue("tap");
     act((d) => {
       d.game = fresh();
       d.selected = -1;
@@ -178,9 +203,18 @@ export function Arena() {
         <strong>
           Onda {s.wave + 1}/{waves.length}
         </strong>
-        <span>
-          <Heart fill="#ff6688" />
-          {s.hp}
+        <span
+          className={
+            "budget " + (s.errors >= failureLimit - 3 ? "critical" : "")
+          }
+          title="Limite de recusas por sobrecarga"
+          aria-label={s.errors + " de " + failureLimit + " erros HTTP 503"}
+        >
+          <b>HTTP 503</b>
+          <strong key={s.errors}>
+            {s.errors}/{failureLimit}
+          </strong>
+          <i style={{ width: (100 * s.errors) / failureLimit + "%" }} />
         </span>
         <span>
           <Coins />
@@ -214,6 +248,19 @@ export function Arena() {
         </button>
       </div>
       <div className="field">
+        {s.errors > baseline && !over && (
+          <div className="reject" key={"r" + s.errors} role="status">
+            503 · Serviço indisponível
+          </div>
+        )}
+        {s.errors > baseline && !over && (
+          <i className="shock" key={"e" + s.errors} />
+        )}
+        {s.mode === "ready" && s.wave > 0 && (
+          <div className="bonus" key={s.wave}>
+            Onda concluída · +48
+          </div>
+        )}
         <canvas
           ref={canvas}
           width="1600"
@@ -237,13 +284,19 @@ export function Arena() {
               style={{ left: x / 8 + "%", top: y / 5.4 + "%" }}
               onClick={() => {
                 act((d) => {
+                  cue("tap");
                   d.selected = i === j ? -1 : j;
                 });
               }}
             >
               {t ? (
                 <>
-                  <Machine name={t.kind} />
+                  <span key={t.kind + t.level} className="turret">
+                    <Machine name={t.kind} />
+                  </span>
+                  {t.handled > 0 && (
+                    <b key={t.handled} className="burst" aria-hidden="true" />
+                  )}
                   <small>
                     {t.kind === "Fila" ? t.queued + "/" + 6 * t.level : t.kind}{" "}
                     · {t.level}
@@ -263,10 +316,30 @@ export function Arena() {
         })}
         {over && (
           <div className="end">
+            {s.mode === "won" && (
+              <div aria-hidden="true" className="celebrate">
+                {Array.from({ length: 24 }, (_, i) => (
+                  <i
+                    key={i}
+                    style={{
+                      left: ((i * 37) % 100) + "%",
+                      animationDelay: (i % 6) * 0.09 + "s",
+                      background: ["#ffc735", "#8affdd", "#ff658b", "#68bbff"][
+                        i % 4
+                      ],
+                    }}
+                  />
+                ))}
+              </div>
+            )}
             <div>
-              {s.mode === "won" ? <Trophy /> : <Heart />}
-              <h2>{s.mode === "won" ? "Sistema estável!" : "Sobrecarga!"}</h2>
-              <p>{s.served} requisições atendidas</p>
+              {s.mode === "won" ? <Trophy /> : <ServerCrash />}
+              <h2>
+                {s.mode === "won" ? "Sistema estável!" : "503 · Sobrecarga!"}
+              </h2>
+              <p>
+                {s.served} atendidas · {s.errors}/{failureLimit} recusas
+              </p>
               <p>
                 {s.mode === "won"
                   ? "Você venceu as 8 ondas."
@@ -309,6 +382,8 @@ export function Arena() {
               className="push violet"
               onClick={() => {
                 command((g) => {
+                  unlock();
+                  cue(active ? "tap" : "wave");
                   if (active) g.mode = "paused";
                   else if (paused) g.mode = "running";
                   else start(g);
@@ -340,6 +415,7 @@ export function Arena() {
                     <button
                       disabled={block.level === 3 || s.coins < price(block)}
                       onClick={() => {
+                        cue("upgrade");
                         command((g) => upgrade(g, i));
                       }}
                     >
@@ -360,6 +436,7 @@ export function Arena() {
                             .length === 1)
                       }
                       onClick={() => {
+                        cue("sell");
                         command((g) => sell(g, i));
                       }}
                     >
@@ -379,6 +456,7 @@ export function Arena() {
                       }
                       key={kind}
                       onClick={() => {
+                        cue("build");
                         command((g) => build(g, i, kind));
                       }}
                     >
@@ -412,7 +490,7 @@ export function Arena() {
                   ? "Cache " +
                     (s.warm ? "ativo" : "frio") +
                     " · GET aquece, POST invalida."
-                  : "Cada fuga custa 1 vida. Toque na torre para evoluir."}
+                  : "Cada recusa gera HTTP 503. Com 10, o servidor cai."}
             </p>
           )}
         </>

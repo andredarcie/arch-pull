@@ -1,3 +1,5 @@
+import { config } from "../config";
+export const failureLimit = config.failureLimit;
 export const paths = [
   [0, 135],
   [184, 135],
@@ -137,13 +139,14 @@ export type Effect = {
   ty: number;
   age: number;
   type: RequestType;
+  status?: 200 | 201 | 202 | 503;
   lost: boolean;
 };
 export type ArenaState = {
   mode: "ready" | "running" | "paused" | "lost" | "won";
   wave: number;
   coins: number;
-  hp: number;
+  errors: number;
   served: number;
   spawned: number;
   warm: boolean;
@@ -159,7 +162,7 @@ export function fresh(): ArenaState {
     mode: "ready",
     wave: 0,
     coins: 145,
-    hp: 10,
+    errors: 0,
     served: 0,
     spawned: 0,
     warm: false,
@@ -271,7 +274,7 @@ export function step(s: ArenaState, dt: number) {
     });
     s.timer += wave.interval;
   }
-  s.effects = s.effects.filter((e) => (e.age += dt) < 0.33);
+  s.effects = s.effects.filter((e) => (e.age += dt) < (e.lost ? 1 : 0.64));
   for (const r of s.traffic) r.distance += dt * wave.speed;
   for (const kind of ["Worker", "Cache", "Pedidos", "Fila", "API"] as const) {
     s.blocks.forEach((t, i) => {
@@ -307,7 +310,16 @@ export function step(s: ArenaState, dt: number) {
       if (index < 0) return;
       const [r] = s.traffic.splice(index, 1);
       const { x: sx, y: sy } = position(r.distance);
-      s.effects.push({ sx, sy, tx, ty, age: 0, type: r.type, lost: false });
+      s.effects.push({
+        sx,
+        sy,
+        tx,
+        ty,
+        age: 0,
+        type: r.type,
+        lost: false,
+        status: r.type === "GET" ? 200 : r.type === "POST" ? 201 : 202,
+      });
       t.cool = delay * (kind === "API" && r.type === "JOB" ? 1.9 : 1);
       if (kind === "Fila") {
         t.queued++;
@@ -319,7 +331,7 @@ export function step(s: ArenaState, dt: number) {
     const r = s.traffic.shift();
     if (!r) break;
     s.missed[r.type]++;
-    s.hp--;
+    s.errors++;
     s.effects.push({
       sx: 771,
       sy: 359,
@@ -328,8 +340,9 @@ export function step(s: ArenaState, dt: number) {
       age: 0,
       type: r.type,
       lost: true,
+      status: 503,
     });
-    if (s.hp <= 0) {
+    if (s.errors >= failureLimit) {
       s.mode = "lost";
       return;
     }

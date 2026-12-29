@@ -8,7 +8,7 @@ Uma rodada de três perguntas ilustradas por dia no horário de São Paulo. O na
 
 ## Arena de arquitetura
 
-Defenda o sistema por oito ondas. Primeiro toque em um terreno, construa uma API e inicie a onda. Cada requisição perdida custa uma das dez vidas. Cada atendimento rende uma moeda e cada onda intermediária rende 48. Melhore as torres até o nível três ou venda por 70% do investimento.
+Defenda o sistema por oito ondas. Primeiro toque em um terreno, construa uma API e inicie a onda. Cada requisição recusada por sobrecarga gera [HTTP 503](https://www.rfc-editor.org/rfc/rfc9110.html#section-15.6.4). A décima recusa encerra a partida. Esse limite é uma regra do jogo. Uma perda de pacote pode ocorrer sem resposta HTTP. Cada atendimento rende uma moeda e cada onda intermediária rende 48. Melhore as torres até o nível três ou venda por 70% do investimento.
 
 |Torre|Comportamento na simulação|
 |---|---|
@@ -17,6 +17,8 @@ Defenda o sistema por oito ondas. Primeiro toque em um terreno, construa uma API
 |Pedidos|Microsserviço dedicado a POST.|
 |Fila|Retém até seis tarefas por nível para os workers.|
 |Worker|Drena primeiro as filas e depois aceita tarefas no alcance.|
+
+GET devolve 200 na leitura. POST cria um pedido com 201. JOB representa a submissão de uma tarefa assíncrona aceita com 202. Música e efeitos podem ser silenciados separadamente.
 
 A arena modela um único recurso em cache e filas compartilhadas. O tempo de recarga representa capacidade ocupada. Ao sair, a partida fica salva para retomar em pausa.
 
