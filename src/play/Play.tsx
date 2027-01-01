@@ -59,8 +59,8 @@ function Challenge({ day, notify }: { day: string; notify: () => void }) {
           {[0, 1, 2].map((i) => (
             <Star
               key={i}
-              fill={i < score ? "#ffc536" : "#ecf2fa"}
-              color={i < score ? "#efa122" : "#dce4ed"}
+              fill={i < score ? "#ff5825" : "#e0e2dc"}
+              color={i < score ? "#191b1b" : "#a1a6a2"}
               size={46}
             />
           ))}
@@ -195,7 +195,9 @@ export function Play() {
           ) : (
             <a href="#inicio" className="logo">
               <Layers3 />
-              ArchPull
+              <span>
+                ArchPull<b className="dot">.</b>
+              </span>
             </a>
           )}
           <div className="audio-bar">
@@ -225,7 +227,7 @@ export function Play() {
             </button>
             {!arena && (
               <span className="streak">
-                <Flame fill="#ffad21" />
+                <Flame fill="#ff5825" />
                 {length} {length === 1 ? "dia" : "dias"}
               </span>
             )}
@@ -246,6 +248,7 @@ export function Play() {
           <article>
             <Scene />
             <div className="description">
+              <span className="kicker">Prática diária</span>
               <h1>Desafio diário</h1>
               <p>{round.done ? "Até amanhã!" : "3 perguntas por dia"}</p>
               <Week day={day} />
@@ -266,6 +269,7 @@ export function Play() {
           <article>
             <Scene arena />
             <div className="description">
+              <span className="kicker">Simulação de tráfego</span>
               <h1>Arena de arquitetura</h1>
               <p>Construa APIs. Absorva requisições.</p>
               <div className="tiny">

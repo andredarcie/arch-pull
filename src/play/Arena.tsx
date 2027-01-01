@@ -368,7 +368,7 @@ export function Arena() {
                     style={{
                       left: ((i * 37) % 100) + "%",
                       animationDelay: (i % 6) * 0.09 + "s",
-                      background: ["#ffc735", "#8affdd", "#ff658b", "#68bbff"][
+                      background: ["#ff5825", "#191b1b", "#1c6b58", "#d98218"][
                         i % 4
                       ],
                     }}
