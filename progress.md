@@ -16,3 +16,5 @@ Original prompt: Simplificar o ArchPull para duas experiências. Desafio diário
 - A arena distingue arquivos, produtos A/B e saldo. Cada produto tem validade e invalidação próprias. Leituras aguardam conexão separadamente dos JOBs.
 - Os 30 testes passaram em desktop e celular, incluindo expiração, espera por conexão, erro 503 e campanha completa.
 - GETs agora usam folha, caixas A/B e moeda no trajeto e na legenda. Conferidos em 320, 390 e 1280 px. Os 30 testes passaram, incluindo a versão offline.
+- PUT substitui ou cria produtos, PATCH altera o preço e DELETE remove. A partir da onda 5, os ícones indicam o método e a chave. O painel do BD mostra o catálogo. Respostas 404 ficam separadas do limite de 503. Ajustado o espaçamento das ondas finais. Passaram 36 testes em celular e desktop. Versão local e portátil atualizadas.
+- O botão Manual do jogo substituiu a legenda fixa. O manual ilustra os oito tipos de tráfego e preserva a pausa anterior. Os 38 testes passaram, incluindo o acesso offline, fechamento pelo X e Esc e retomada da partida.

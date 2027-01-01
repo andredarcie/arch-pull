@@ -33,13 +33,13 @@ export const towers = {
     price: 60,
     radius: 152,
     delay: 0.28,
-    help: "Guarda A e B separadamente por 8 s. Cada pedido invalida o produto afetado.",
+    help: "Guarda A e B separadamente por 8 s. Gravações confirmadas invalidam só o produto afetado.",
   },
   Pedidos: {
     price: 85,
     radius: 163,
     delay: 0.5,
-    help: "Microsserviço dedicado a POST.",
+    help: "Grava pedidos e processa PUT, PATCH e DELETE no catálogo.",
   },
   Fila: {
     price: 45,
@@ -56,7 +56,36 @@ export const towers = {
 };
 export type Kind = keyof typeof towers;
 export const kinds = Object.keys(towers) as Kind[];
-export type RequestType = "GET" | "POST" | "JOB";
+export type Mutation = "PUT" | "PATCH" | "DELETE";
+export type HttpMethod = "GET" | "POST" | Mutation;
+export type RequestType = HttpMethod | "JOB";
+
+// Uppercase mutations target product A, lowercase mutations target B.
+const changes: Record<string, Mutation | undefined> = {
+  U: "PUT",
+  H: "PATCH",
+  X: "DELETE",
+};
+function spawn(tag: string, id: number): Unit {
+  const change = changes[tag.toUpperCase()];
+  if (change)
+    return {
+      id,
+      distance: 0,
+      type: change,
+      resource: tag === tag.toUpperCase() ? "A" : "B",
+    };
+  if (tag === "J") return { id, distance: 0, type: "JOB" };
+  if (tag === "P")
+    return { id, distance: 0, type: "POST", resource: id % 2 ? "B" : "A" };
+  return {
+    id,
+    distance: 0,
+    type: "GET",
+    resource:
+      tag === "D" ? "balance" : tag === "S" ? "file" : tag === "B" ? "B" : "A",
+  };
+}
 export const waves = [
   {
     name: "Catálogo",
@@ -92,34 +121,34 @@ export const waves = [
   },
   {
     name: "Promoção",
-    pattern: "ABPJADJP",
+    pattern: "ABHJADJu",
     amount: 36,
     interval: 0.36,
-    speed: 142,
-    tip: "Distribua o tráfego entre especialistas.",
+    speed: 190,
+    tip: "PATCH altera o preço. PUT troca o produto inteiro.",
   },
   {
     name: "Pico de pedidos",
-    pattern: "PPPSPJP",
+    pattern: "PXASUJPPhxBSuJP",
     amount: 40,
     interval: 0.33,
-    speed: 148,
-    tip: "Amplie o banco para gravar em paralelo.",
+    speed: 213,
+    tip: "DELETE remove. PUT recria. Só 503 conta no limite.",
   },
   {
     name: "Lote de tarefas",
     pattern: "JJJDJJJP",
     amount: 44,
     interval: 0.32,
-    speed: 157,
+    speed: 217,
     tip: "Mais Workers drenam a fila em paralelo.",
   },
   {
     name: "Black Friday",
-    pattern: "APJJBPDPSJ",
+    pattern: "AHJJBxDuSJBPJJAXDUSJ",
     amount: 68,
-    interval: 0.225,
-    speed: 177,
+    interval: 0.28,
+    speed: 248,
     tip: "Proteja a última curva com APIs.",
   },
 ];
@@ -143,6 +172,13 @@ export function product(resource?: Resource): Product | undefined {
   if (resource === "file" || resource === "balance") return undefined;
   return resource ?? "A";
 }
+type Item = { name: string; price: number };
+function catalog(): Record<Product, Item | null> {
+  return {
+    A: { name: "Caneca", price: 30 },
+    B: { name: "Camiseta", price: 60 },
+  };
+}
 function newEntry() {
   return { expires: 0, revision: 0 };
 }
@@ -160,6 +196,11 @@ export function cached(s: ArenaState, key: Product) {
   return s.reads.entries[key].expires > s.clock;
 }
 export function restoreReads(s: ArenaState & { warm?: boolean }) {
+  s.db.catalog ??= catalog();
+  s.db.notFound ??= 0;
+  s.missed.PUT ??= 0;
+  s.missed.PATCH ??= 0;
+  s.missed.DELETE ??= 0;
   if (!s.reads) {
     s.reads = createReads();
     if (s.warm) s.reads.entries.A.expires = s.clock + config.reads.ttl;
@@ -174,7 +215,7 @@ export type Effect = {
   ty: number;
   age: number;
   type: RequestType;
-  status?: 200 | 201 | 202 | 503;
+  status?: 200 | 201 | 202 | 204 | 404 | 503;
   lost: boolean;
 };
 export const dbPosition = [292, 66] as const;
@@ -182,13 +223,15 @@ type Query = {
   source: number;
   resource?: Resource;
   revision?: number;
-  type: "GET" | "POST";
+  type: HttpMethod;
   remaining: number;
   duration: number;
 };
 export function createDatabase() {
   return {
     level: 1,
+    catalog: catalog(),
+    notFound: 0,
     queries: [] as Query[],
     reads: 0,
     writes: 0,
@@ -227,7 +270,7 @@ export function fresh(): ArenaState {
     blocks: pads.map(() => null),
     traffic: [],
     effects: [],
-    missed: { GET: 0, POST: 0, JOB: 0 },
+    missed: { GET: 0, POST: 0, PUT: 0, PATCH: 0, DELETE: 0, JOB: 0 },
   };
 }
 export const range = (t: Tower) => towers[t.kind].radius + 12 * (t.level - 1);
@@ -319,7 +362,7 @@ function eligible(s: ArenaState, t: Tower, r: Unit) {
       return r.type === "GET" && key !== undefined && cached(s, key);
     }
     case "Pedidos":
-      return r.type === "POST";
+      return r.type !== "GET" && r.type !== "JOB";
     case "Fila":
       return (
         r.type === "JOB" &&
@@ -350,14 +393,27 @@ function reject(s: ArenaState, type: RequestType, x: number, y: number) {
   });
   if (s.errors >= failureLimit) s.mode = "lost";
 }
+function durationFor(method: HttpMethod) {
+  switch (method) {
+    case "GET":
+      return config.database.readSeconds;
+    case "POST":
+      return config.database.writeSeconds;
+    case "PUT":
+      return config.database.putSeconds;
+    case "PATCH":
+      return config.database.patchSeconds;
+    case "DELETE":
+      return config.database.deleteSeconds;
+  }
+}
 function query(
   s: ArenaState,
   source: number,
-  type: "GET" | "POST",
+  type: HttpMethod,
   resource: Resource,
 ) {
-  const duration =
-    type === "GET" ? config.database.readSeconds : config.database.writeSeconds;
+  const duration = durationFor(type);
   const key = product(resource);
   s.db.queries.push({
     source,
@@ -368,6 +424,42 @@ function query(
     remaining: duration,
   });
 }
+// The catalog changes only at commit. A delayed read cannot restore an older cache entry.
+function completeQuery(s: ArenaState, q: Query): 200 | 201 | 204 | 404 {
+  const { db, reads } = s;
+  const key = product(q.resource);
+  if (q.type === "GET") {
+    db.reads++;
+    if (q.resource === "balance") reads.balances++;
+    if (!key) return 200;
+    if (!db.catalog[key]) return 404;
+    const entry = reads.entries[key];
+    if (
+      entry.revision === (q.revision ?? 0) &&
+      s.blocks.some((b) => b?.kind === "Cache")
+    )
+      entry.expires = s.clock + config.reads.ttl;
+    return 200;
+  }
+  if (!key) return 404;
+  const current = db.catalog[key];
+  if (q.type === "PUT") {
+    db.catalog[key] =
+      key === "A"
+        ? { name: "Garrafa", price: 45 }
+        : { name: "Mochila", price: 90 };
+  } else {
+    if (!current) return 404;
+    if (q.type === "PATCH")
+      db.catalog[key] = { ...current, price: key === "A" ? 25 : 50 };
+    if (q.type === "DELETE") db.catalog[key] = null;
+  }
+  db.writes++;
+  const entry = reads.entries[key];
+  entry.revision++;
+  entry.expires = 0;
+  return q.type === "POST" || !current ? 201 : 204;
+}
 function processQueries(s: ArenaState, dt: number) {
   const db = s.db;
   db.blocked = Math.max(0, db.blocked - dt);
@@ -376,24 +468,8 @@ function processQueries(s: ArenaState, dt: number) {
     if (q.remaining > 0) return true;
     const tower = s.blocks[q.source];
     if (!tower) throw new Error("Consulta sem serviço");
-    const key = product(q.resource);
-    if (q.type === "GET") {
-      db.reads++;
-      if (q.resource === "balance") s.reads.balances++;
-      if (key && s.blocks.some((b) => b?.kind === "Cache")) {
-        const entry = s.reads.entries[key];
-        // An older read must not repopulate a product after a concurrent write.
-        if (entry.revision === (q.revision ?? 0))
-          entry.expires = s.clock + config.reads.ttl;
-      }
-    } else {
-      db.writes++;
-      if (key) {
-        const entry = s.reads.entries[key];
-        entry.revision++;
-        entry.expires = 0;
-      }
-    }
+    const status = completeQuery(s, q);
+    if (status === 404) db.notFound++;
     serve(s, tower);
     const [tx, ty] = pads[q.source];
     s.effects.push({
@@ -404,7 +480,7 @@ function processQueries(s: ArenaState, dt: number) {
       type: q.type,
       age: 0,
       lost: false,
-      status: q.type === "GET" ? 200 : 201,
+      status,
     });
     return false;
   });
@@ -430,25 +506,7 @@ export function step(s: ArenaState, dt: number) {
   if (s.timer <= 0 && s.spawned < wave.amount) {
     const tag = wave.pattern[s.spawned % wave.pattern.length];
     const id = s.spawned++;
-    s.traffic.push({
-      distance: 0,
-      id,
-      type: tag === "P" ? "POST" : tag === "J" ? "JOB" : "GET",
-      resource:
-        tag === "S"
-          ? "file"
-          : tag === "D"
-            ? "balance"
-            : tag === "B"
-              ? "B"
-              : tag === "P"
-                ? id % 2
-                  ? "B"
-                  : "A"
-                : tag === "J"
-                  ? undefined
-                  : "A",
-    });
+    s.traffic.push(spawn(tag, id));
     s.timer += wave.interval;
   }
   s.effects = s.effects.filter((e) => (e.age += dt) < (e.lost ? 1 : 0.64));
@@ -511,12 +569,7 @@ export function step(s: ArenaState, dt: number) {
           });
           s.reads.waits++;
         } else query(s, i, r.type, r.resource ?? "A");
-        t.cool = Math.max(
-          r.type === "GET"
-            ? config.database.readSeconds
-            : config.database.writeSeconds,
-          delay,
-        );
+        t.cool = Math.max(durationFor(r.type), delay);
         s.effects.push({ sx, sy, tx, ty, age: 0, type: r.type, lost: false });
         return;
       }

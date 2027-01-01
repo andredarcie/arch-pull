@@ -59,8 +59,7 @@ header > div,
 .verdict,
 .command,
 .shopTitle,
-.upgrades,
-.legend {
+.upgrades {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -534,55 +533,108 @@ canvas {
   background: #54e7ff;
   border-radius: 4px;
 }
-.legend,
 .command,
 .shop,
 .hint {
   grid-column: 2;
 }
-.legend {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  width: 100%;
-  grid-row: 1;
-  align-self: center;
-  gap: 4px;
-  font-size: 13px;
-}
-.legend canvas {
-  width: 22px;
-  flex: none;
-}
-.legend canvas + canvas {
-  margin-left: -9px;
-}
-.legend span {
+.manual-button,
+.manual-bar,
+.manual-bar button {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 2px;
-  grid-column: span 2;
-  text-align: center;
-  font-size: clamp(10px, 3vw, 11px);
-  border-radius: 10px;
-  padding: 4px 1px;
-  color: white;
-  background: #007969;
-  font-weight: 900;
+  gap: 9px;
 }
-.legend span:nth-child(2) {
-  background: #a65400;
+.manual-button {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: stretch;
+  min-height: 44px;
+  color: #185da8;
+  font-weight: 1000;
+  background: #e9f5ff;
+  border: 2px solid #c3e2ff;
+  border-radius: 16px;
+  box-shadow: 0 4px #bedafa;
 }
-.legend span:nth-child(3) {
-  background: #136ccb;
+.manual-button:hover,
+.manual-bar button:hover {
+  background: #d8edff;
 }
-.legend span:nth-child(n + 4) {
-  grid-column: span 3;
-  background: #d83168;
+.manual-button:active {
+  transform: translateY(2px);
+  box-shadow: 0 2px #bedafa;
 }
-.legend span:last-child {
-  background: #7c4ace;
+.manual-button svg {
+  width: 21px;
 }
+body:has(.manual[open]) {
+  overflow: hidden;
+}
+.manual {
+  padding: 0;
+  width: min(510px, 94vw);
+  max-height: 88dvh;
+  overscroll-behavior: contain;
+  text-align: left;
+  border-radius: 22px;
+}
+.manual-bar {
+  position: sticky;
+  top: 0;
+  background: white;
+  border-bottom: 2px solid #e6eef8;
+  padding: 10px 16px;
+  color: #1764b0;
+}
+.manual-bar h2 {
+  font-size: 21px;
+  flex: 1;
+  color: #1c345a;
+}
+.manual-bar button {
+  margin: 0;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: #edf6ff;
+}
+.manual-body {
+  padding: 14px 18px 22px;
+}
+.manual p {
+  font-size: 14px;
+  line-height: 1.4;
+  color: #47607d;
+}
+.manual h3 {
+  font-size: 14px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  font-weight: 1000;
+  color: #1764b0;
+  margin: 15px 0 5px;
+}
+.manual li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 0;
+  line-height: 1.35;
+}
+.manual li + li {
+  border-top: 1px solid #e4edf6;
+}
+.manual li canvas {
+  width: 53px;
+  flex: none;
+}
+.manual li strong {
+  display: block;
+  margin-bottom: 3px;
+}
+
 .command {
   grid-row: 2;
   flex-direction: column;

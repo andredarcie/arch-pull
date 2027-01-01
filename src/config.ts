@@ -3,6 +3,9 @@ export const config = {
   database: {
     readSeconds: 0.42,
     writeSeconds: 0.68,
+    putSeconds: 0.76,
+    patchSeconds: 0.52,
+    deleteSeconds: 0.58,
     prices: [35, 65],
     alertSeconds: 1.2,
   },

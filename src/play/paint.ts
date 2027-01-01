@@ -7,6 +7,8 @@ import {
   type ArenaState,
   type RequestType,
   type Resource,
+  type HttpMethod,
+  type Mutation,
 } from "./engine";
 type Pen = CanvasRenderingContext2D;
 function circle(c: Pen, x: number, y: number, r: number, color: string) {
@@ -150,7 +152,17 @@ export function landscape(c: Pen) {
     circle(c, x, y - 4, 26, x ? "#1482e7" : "#c83865");
   }
 }
-const colors = { GET: "#1387f6", POST: "#e33468", JOB: "#8a4dea" };
+const mutationColors = {
+  PUT: "#1854a0",
+  PATCH: "#9a4a00",
+  DELETE: "#bb2131",
+};
+const colors = {
+  ...mutationColors,
+  GET: "#1387f6",
+  POST: "#e33468",
+  JOB: "#8a4dea",
+};
 const sheet = new Path2D(
   "M-14 -23 H5 L19 -9 V17 Q19 22 14 22 H-14 Q-19 22 -19 17 V-18 Q-19 -23 -14 -23 Z",
 );
@@ -160,7 +172,7 @@ const parcel = new Path2D(
 );
 const ink = "#172d60";
 
-export function drawRead(c: Pen, x: number, y: number, resource: Resource) {
+function drawRead(c: Pen, x: number, y: number, resource: Resource) {
   c.save();
   c.translate(x, y);
   c.lineJoin = "round";
@@ -198,7 +210,62 @@ export function drawRead(c: Pen, x: number, y: number, resource: Resource) {
   }
   c.restore();
 }
-function packet(
+const symbols = {
+  PUT: new Path2D("M-12 -6 H11 L4 -13 M12 6 H-11 L-4 13"),
+  PATCH: new Path2D("M-13 13 L-11 5 L6 -12 L13 -5 L-4 12 Z M1 -7 L8 0"),
+  DELETE: new Path2D("M-13 -8 H13 M-5 -13 H5 M-9 -2 L-8 12 H8 L9 -2 M0 -2 V6"),
+};
+function drawMutation(
+  c: Pen,
+  x: number,
+  y: number,
+  type: Mutation,
+  resource: Resource,
+) {
+  c.save();
+  c.translate(x, y);
+  rect(c, -23, -21, 46, 44, 11, ink);
+  rect(c, -20, -19, 40, 38, 9, mutationColors[type]);
+  c.strokeStyle = "white";
+  c.lineWidth = 4;
+  c.lineCap = "round";
+  c.lineJoin = "round";
+  c.stroke(symbols[type]);
+  circle(c, 17, 14, 12, ink);
+  circle(c, 17, 14, 10, "white");
+  c.textAlign = "center";
+  c.textBaseline = "middle";
+  c.font = '1000 16px "Nunito Variable",sans-serif';
+  c.fillStyle = ink;
+  c.fillText(resource, 17, 15);
+  c.restore();
+}
+function methodTag(c: Pen, x: number, y: number, method: HttpMethod) {
+  const width = Math.min(64, method.length * 9 + 13);
+  const left = x - 34;
+  c.save();
+  rect(c, left, y - 39, width, 23, 7, "white");
+  rect(
+    c,
+    left + 1.5,
+    y - 37.5,
+    width - 3,
+    20,
+    6,
+    method === "GET"
+      ? ink
+      : method === "POST"
+        ? "#a41448"
+        : mutationColors[method],
+  );
+  c.font = "1000 16px Nunito Variable, sans-serif";
+  c.textAlign = "center";
+  c.textBaseline = "middle";
+  c.fillStyle = "white";
+  c.fillText(method, left + width / 2, y - 27, width - 7);
+  c.restore();
+}
+export function drawPacket(
   c: Pen,
   x: number,
   y: number,
@@ -207,12 +274,24 @@ function packet(
 ) {
   if (type === "GET") {
     drawRead(c, x, y, resource ?? "A");
+    methodTag(c, x, y, type);
+    return;
+  }
+  if (type !== "POST" && type !== "JOB") {
+    drawMutation(c, x, y, type, resource ?? "A");
+    methodTag(c, x, y, type);
     return;
   }
   rect(c, x - 23, y - 19, 46, 43, 12, "#172d60");
   rect(c, x - 21, y - 19, 42, 39, 10, colors[type]);
   rect(c, x - 16, y - 14, 32, 14, 6, "#17274b");
   for (const dx of [-7, 7]) circle(c, x + dx, y - 7, 3.2, "white");
+  if (type === "POST") {
+    rect(c, x - 8, y + 7, 16, 4, 2, "white");
+    rect(c, x - 2, y + 1, 4, 16, 2, "white");
+    methodTag(c, x, y, type);
+    return;
+  }
   c.font = "900 14px Nunito Variable, sans-serif";
   c.textAlign = "center";
   c.fillStyle = "white";
@@ -255,7 +334,7 @@ export function paint(
   }
   for (const r of s.traffic) {
     const { x, y } = position(r.distance);
-    packet(c, x, y + Math.sin(s.clock * 10 + r.id) * 3, r.type, r.resource);
+    drawPacket(c, x, y + Math.sin(s.clock * 10 + r.id) * 3, r.type, r.resource);
   }
   for (const e of s.effects) {
     const a = Math.min(1, e.age / 0.33);
@@ -270,8 +349,8 @@ export function paint(
       c.textAlign = "center";
       c.font = '1000 21px "Nunito Variable",sans-serif';
       c.lineWidth = 5;
-      c.strokeStyle = "#065951";
-      c.fillStyle = "#eaff92";
+      c.strokeStyle = e.status === 404 ? "#8a3900" : "#065951";
+      c.fillStyle = e.status === 404 ? "#ffe6a0" : "#eaff92";
       c.strokeText(String(e.status), cx, cy);
       c.fillText(String(e.status), cx, cy);
       c.restore();

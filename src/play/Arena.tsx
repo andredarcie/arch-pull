@@ -37,9 +37,9 @@ import {
   waiting,
   waves,
   type ArenaState,
-  type Resource,
 } from "./engine";
-import { landscape, paint, drawRead } from "./paint";
+import { Manual } from "./Manual";
+import { landscape, paint } from "./paint";
 import { read, save } from "../studio/storage";
 
 declare global {
@@ -57,16 +57,6 @@ function initial(): Session {
   restoreReads(game);
   if (game.mode === "running") game.mode = "paused";
   return { game, selected: -1, speed: 1 };
-}
-function ReadIcon({ resource }: { resource: Resource }) {
-  const icon = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    const ctx = icon.current?.getContext("2d");
-    if (!ctx) return;
-    ctx.clearRect(0, 0, 56, 56);
-    drawRead(ctx, 28, 28, resource);
-  }, [resource]);
-  return <canvas width="56" height="56" ref={icon} aria-hidden="true" />;
 }
 export function Arena() {
   const [session, render] = useState(initial);
@@ -86,6 +76,7 @@ export function Arena() {
     });
   }
   const canvas = useRef<HTMLCanvasElement>(null);
+  const resumeAfterManual = useRef(false);
   const modal = useRef<HTMLDialogElement>(null);
   const { game: s, selected: i, speed } = session;
   const block = s.blocks[i];
@@ -154,9 +145,7 @@ export function Arena() {
         else if (game.errors > errors) cue("error");
         else if (game.mode === "ready") cue("clear");
         else if (hit && hit !== previous && !hit.lost)
-          cue(
-            hit.type === "GET" ? "get" : hit.type === "POST" ? "post" : "job",
-          );
+          cue(hit.type === "GET" ? "get" : hit.type === "JOB" ? "job" : "post");
         else if (game.served > before) cue("get");
         since += ms;
         if (since > 1500 || game.mode !== "running") {
@@ -400,8 +389,8 @@ export function Arena() {
                   ? "Você venceu as 8 ondas."
                   : biggest === "GET"
                     ? "Faltou absorver GET. Tente API e cache."
-                    : biggest === "POST"
-                      ? "Reforce o serviço de pedidos."
+                    : biggest !== "JOB"
+                      ? "Reforce Pedidos e as conexões do BD."
                       : "Combine filas e workers."}
               </p>
               <button className="push blue" onClick={reset}>
@@ -413,23 +402,6 @@ export function Arena() {
       </div>
       {!over && (
         <>
-          <div className="legend">
-            <span>
-              <ReadIcon resource="file" />
-              GET arquivo
-            </span>
-            <span>
-              <ReadIcon resource="A" />
-              <ReadIcon resource="B" />
-              GET A/B
-            </span>
-            <span>
-              <ReadIcon resource="balance" />
-              GET saldo
-            </span>
-            <span>POST · Gravar</span>
-            <span>JOB · Tarefa</span>
-          </div>
           <div className="command">
             <div>
               <strong>
@@ -467,6 +439,22 @@ export function Arena() {
               {active ? "Pausar" : paused ? "Retomar" : "Iniciar onda"}
             </button>
           </div>
+          <Manual
+            onOpen={() => {
+              resumeAfterManual.current = live.current.game.mode === "running";
+              if (resumeAfterManual.current)
+                act((d) => {
+                  d.game.mode = "paused";
+                });
+            }}
+            onClose={() => {
+              if (resumeAfterManual.current && !document.hidden)
+                act((d) => {
+                  d.game.mode = "running";
+                });
+              resumeAfterManual.current = false;
+            }}
+          />
           {i >= 0 ? (
             <section className="shop">
               <div className="shopTitle">
@@ -508,9 +496,23 @@ export function Arena() {
                       <b>{s.reads.timeouts}</b>Expiraram
                     </span>
                   </div>
+                  <div className="catalog">
+                    {(["A", "B"] as const).map((key) => {
+                      const item = s.db.catalog[key];
+                      return (
+                        <span key={key}>
+                          {key} ·{" "}
+                          {item ? item.name + " R$ " + item.price : "Removido"}
+                          {cached(s, key) && <small> · em cache</small>}
+                        </span>
+                      );
+                    })}
+                  </div>
                   <p>
-                    Arquivo usa só a API. Saldo sempre consulta o BD. Até 2
-                    leituras podem esperar 1 s por conexão.
+                    {s.db.notFound > 0
+                      ? "HTTP 404 · " + s.db.notFound + " ×. "
+                      : ""}
+                    Gravações confirmadas invalidam só o cache do item alterado.
                   </p>
                   <button
                     className="push violet"
@@ -594,7 +596,7 @@ export function Arena() {
                           {
                             API: "Todos",
                             Cache: "GET A/B",
-                            Pedidos: "POST",
+                            Pedidos: "Escrita",
                             Fila: "Guarda",
                             Worker: "JOB",
                           }[kind]
@@ -620,11 +622,13 @@ export function Arena() {
                         (key) =>
                           key +
                           " " +
-                          (cached(s, key)
-                            ? Math.ceil(
-                                s.reads.entries[key].expires - s.clock,
-                              ) + " s"
-                            : "frio"),
+                          (!s.db.catalog[key]
+                            ? "removido"
+                            : cached(s, key)
+                              ? Math.ceil(
+                                  s.reads.entries[key].expires - s.clock,
+                                ) + " s"
+                              : "frio"),
                       )
                       .join(" · ")
                   : "Toque no BD para ver as conexões. 10 erros 503 encerram a partida."}
